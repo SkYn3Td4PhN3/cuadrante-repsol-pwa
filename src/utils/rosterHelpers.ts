@@ -1,7 +1,36 @@
-// Cuadrante Repsol PWA - Version: v0.1.2 - src/utils/rosterHelpers.ts
-import { RepsolShift, ShiftKind } from "../types/roster";
+// Cuadrante Repsol PWA - Version: v0.1.5 - src/utils/rosterHelpers.ts
+import {
+  DayBadgeType,
+  RepsolShift,
+  RosterVisibilityPrefs,
+  ShiftColorPalette,
+  ShiftKind
+} from "../types/roster";
 
 export const MADRID_TZ = "Europe/Madrid";
+
+export const DEFAULT_SHIFT_COLORS: ShiftColorPalette = {
+  morning: "#22c55e",
+  afternoon: "#38bdf8",
+  party: "#f59e0b",
+  coworker: "#a855f7"
+};
+
+export const DEFAULT_VISIBILITY_PREFS: RosterVisibilityPrefs = {
+  hidePast: true,
+  showCoworkers: true,
+  showDaySummary: true
+};
+
+export interface DaySummaryItem {
+  date: string;
+  dateEs: string;
+  dayName: string;
+  badgeType: DayBadgeType;
+  color: string;
+  detail: string;
+  shifts: RepsolShift[];
+}
 
 const WEEKDAYS_ES = [
   "Domingo",
@@ -118,6 +147,98 @@ export function sortUpcomingFirst(list: RepsolShift[]): {
   return { upcoming, past };
 }
 
+export function isOwnShift(shift: RepsolShift, profileLabel: string): boolean {
+  const owner = String(shift.ownerLabel || "").trim().toUpperCase();
+  const profile = String(profileLabel || "REPSOL").trim().toUpperCase();
+  if (!owner) return true;
+  return owner === profile || owner === "REPSOL" || owner === "MI TURNO";
+}
+
+export function getShiftColorHex(
+  shift: RepsolShift,
+  profileLabel: string,
+  colors: ShiftColorPalette = DEFAULT_SHIFT_COLORS
+): string {
+  if (!isOwnShift(shift, profileLabel)) {
+    return colors.coworker;
+  }
+  const upper = `${shift.kind} ${shift.shiftUpper}`.toLowerCase();
+  if (upper.includes("part")) return colors.party;
+  if (upper.includes("tard")) return colors.afternoon;
+  return colors.morning;
+}
+
+export function buildDailySummaryItems(
+  allShifts: RepsolShift[],
+  profileLabel: string,
+  colors: ShiftColorPalette = DEFAULT_SHIFT_COLORS
+): DaySummaryItem[] {
+  const ownShifts = allShifts.filter(
+    s => s.selected !== false && isOwnShift(s, profileLabel)
+  );
+  const grouped = new Map<string, RepsolShift[]>();
+
+  for (const s of ownShifts) {
+    const iso = normalizeIsoDate(s.date);
+    if (!iso) continue;
+    const arr = grouped.get(iso) || [];
+    arr.push(s);
+    grouped.set(iso, arr);
+  }
+
+  const sortedDates = Array.from(grouped.keys()).sort((a, b) => a.localeCompare(b));
+  const result: DaySummaryItem[] = [];
+
+  for (const iso of sortedDates) {
+    const dayShifts = grouped.get(iso) || [];
+    const hasMorning = dayShifts.some(
+      d =>
+        d.kind === "Mañana" ||
+        String(d.shiftUpper || "").toUpperCase().includes("MAÑANA")
+    );
+    const hasAfternoon = dayShifts.some(
+      d =>
+        d.kind === "Tarde" ||
+        String(d.shiftUpper || "").toUpperCase().includes("TARDE")
+    );
+    const hasParty = dayShifts.some(
+      d =>
+        d.kind === "Partido" ||
+        String(d.shiftUpper || "").toUpperCase().includes("PARTIDO")
+    );
+
+    let badgeType: DayBadgeType = "TURNO MAÑANA";
+    let color = colors.morning;
+
+    if (hasParty || (hasMorning && hasAfternoon)) {
+      badgeType = "TURNO PARTIDO";
+      color = colors.party;
+    } else if (hasAfternoon) {
+      badgeType = "TURNO TARDE";
+      color = colors.afternoon;
+    }
+
+    const detail = dayShifts
+      .map(
+        d =>
+          `${(d.shiftUpper || d.kind).toUpperCase()} (${d.startTime}-${d.endTime})`
+      )
+      .join(" + ");
+
+    result.push({
+      date: iso,
+      dateEs: formatDateEs(iso),
+      dayName: dayShifts[0]?.dayName || getWeekdayNameEs(iso),
+      badgeType,
+      color,
+      detail,
+      shifts: dayShifts
+    });
+  }
+
+  return result;
+}
+
 function addOneDayIso(isoDate: string): string {
   const norm = normalizeIsoDate(isoDate);
   const match = norm.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -223,6 +344,93 @@ export function buildRepsolIcs(
         "END:VEVENT"
       );
     }
+  });
+
+  lines.push("END:VCALENDAR");
+  return lines.join("\r\n") + "\r\n";
+}
+
+export function buildSingleCalendarWithDayBadgesIcs(
+  calendarName: string,
+  allShifts: RepsolShift[],
+  profileLabel: string,
+  colors: ShiftColorPalette = DEFAULT_SHIFT_COLORS
+): string {
+  const dtstamp = new Date().toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+  const lines: string[] = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Cuadrante Repsol PWA//Unified//ES",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    `X-WR-CALNAME:${escapeIcsText(calendarName)}`,
+    `X-WR-TIMEZONE:${MADRID_TZ}`,
+    "BEGIN:VTIMEZONE",
+    `TZID:${MADRID_TZ}`,
+    `X-LIC-LOCATION:${MADRID_TZ}`,
+    "BEGIN:STANDARD",
+    "TZOFFSETFROM:+0200",
+    "TZOFFSETTO:+0100",
+    "TZNAME:CET",
+    "DTSTART:19701025T030000",
+    "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU",
+    "END:STANDARD",
+    "BEGIN:DAYLIGHT",
+    "TZOFFSETFROM:+0100",
+    "TZOFFSETTO:+0200",
+    "TZNAME:CEST",
+    "DTSTART:19700329T020000",
+    "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU",
+    "END:DAYLIGHT",
+    "END:VTIMEZONE"
+  ];
+
+  const activeList = allShifts.filter(s => s.selected !== false);
+  activeList.forEach((shift, idx) => {
+    const iso = normalizeIsoDate(shift.date);
+    if (!iso) return;
+    const ymd = iso.replace(/-/g, "");
+    const startHms = `${String(shift.startTime || "06:00").replace(":", "")}00`;
+    const endHms = `${String(shift.endTime || "14:00").replace(":", "")}00`;
+    const title = `${shift.shiftUpper || shift.kind.toUpperCase()} · ${shift.ownerLabel || profileLabel || "REPSOL"}`;
+    const descParts = [
+      `Turno: ${shift.shiftUpper || shift.kind.toUpperCase()}`,
+      `Persona: ${shift.ownerLabel || profileLabel || "REPSOL"}`,
+      `Color: ${getShiftColorHex(shift, profileLabel, colors)}`
+    ];
+    if (shift.dayName) descParts.push(`Día: ${shift.dayName}`);
+    if (shift.startTime && shift.endTime) {
+      descParts.push(`Horario: ${shift.startTime} - ${shift.endTime}`);
+    }
+    if (shift.notes) descParts.push(`Obs: ${shift.notes}`);
+
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:repsol-shift-${ymd}-${startHms}-${idx + 1}@cuadranterepsol.pwa`,
+      `DTSTAMP:${dtstamp}`,
+      `DTSTART;TZID=${MADRID_TZ}:${ymd}T${startHms}`,
+      `DTEND;TZID=${MADRID_TZ}:${ymd}T${endHms}`,
+      `SUMMARY:${escapeIcsText(title)}`,
+      `DESCRIPTION:${escapeIcsText(descParts.join(" | "))}`,
+      "END:VEVENT"
+    );
+  });
+
+  const summaries = buildDailySummaryItems(activeList, profileLabel, colors);
+  summaries.forEach((item, idx) => {
+    const ymdStart = item.date.replace(/-/g, "");
+    const ymdEnd = addOneDayIso(item.date).replace(/-/g, "");
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:repsol-daybadge-${ymdStart}-${idx + 1}@cuadranterepsol.pwa`,
+      `DTSTAMP:${dtstamp}`,
+      `DTSTART;VALUE=DATE:${ymdStart}`,
+      `DTEND;VALUE=DATE:${ymdEnd}`,
+      `SUMMARY:${escapeIcsText(item.badgeType)}`,
+      `DESCRIPTION:${escapeIcsText(`${item.detail} | Color: ${item.color}`)}`,
+      "TRANSP:TRANSPARENT",
+      "END:VEVENT"
+    );
   });
 
   lines.push("END:VCALENDAR");
