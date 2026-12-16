@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.1.5 - src/utils/rosterHelpers.ts
+// Cuadrante Repsol PWA - Version: v0.1.6 - src/utils/rosterHelpers.ts
 import {
   DayBadgeType,
   RepsolShift,
@@ -509,33 +509,33 @@ export function parseCsvOrJsonToShifts(
   if (fileName.toLowerCase().endsWith(".json") || trimmed.startsWith("[")) {
     const data = JSON.parse(trimmed);
     if (!Array.isArray(data)) return [];
-    return data
-      .map((row, idx) => {
-        const date = normalizeIsoDate(row.date || row.fecha_iso || row.fecha);
-        if (!date) return null;
-        const shiftUpper = String(
-          row.shiftUpper || row.turno || row.shift || "TURNO"
-        )
+    const results: RepsolShift[] = [];
+    data.forEach((row, idx) => {
+      const date = normalizeIsoDate(row.date || row.fecha_iso || row.fecha);
+      if (!date) return;
+      const shiftUpper = String(
+        row.shiftUpper || row.turno || row.shift || "TURNO"
+      )
+        .trim()
+        .toUpperCase();
+      results.push({
+        id: String(row.id || `import-${date}-${idx + 1}`),
+        date,
+        dateEs: formatDateEs(date),
+        dayName: String(row.dayName || row.dia_semana || getWeekdayNameEs(date)),
+        kind: normalizeShiftKind(row.kind, shiftUpper),
+        shiftUpper,
+        startTime: String(row.startTime || row.hora_inicio || "06:00").trim(),
+        endTime: String(row.endTime || row.hora_fin || "14:00").trim(),
+        ownerLabel: String(row.ownerLabel || row.trabajadora || defaultOwner)
           .trim()
-          .toUpperCase();
-        return {
-          id: String(row.id || `import-${date}-${idx + 1}`),
-          date,
-          dateEs: formatDateEs(date),
-          dayName: String(row.dayName || row.dia_semana || getWeekdayNameEs(date)),
-          kind: normalizeShiftKind(row.kind, shiftUpper),
-          shiftUpper,
-          startTime: String(row.startTime || row.hora_inicio || "06:00").trim(),
-          endTime: String(row.endTime || row.hora_fin || "14:00").trim(),
-          ownerLabel: String(row.ownerLabel || row.trabajadora || defaultOwner)
-            .trim()
-            .toUpperCase(),
-          notes: row.notes || row.observaciones || "",
-          selected: row.selected !== false,
-          highlighted: Boolean(row.highlighted)
-        } satisfies RepsolShift;
-      })
-      .filter((item): item is RepsolShift => item !== null);
+          .toUpperCase(),
+        notes: row.notes || row.observaciones || undefined,
+        selected: row.selected !== false,
+        highlighted: Boolean(row.highlighted)
+      });
+    });
+    return results;
   }
 
   const lines = trimmed.split(/\r?\n/).filter(l => l.trim().length > 0);
@@ -578,7 +578,7 @@ export function parseCsvOrJsonToShifts(
       startTime: (iStart >= 0 && cols[iStart]) ? cols[iStart] : "06:00",
       endTime: (iEnd >= 0 && cols[iEnd]) ? cols[iEnd] : "14:00",
       ownerLabel,
-      notes: iNotes >= 0 ? cols[iNotes] : "",
+      notes: iNotes >= 0 && cols[iNotes] ? cols[iNotes] : undefined,
       selected: true,
       highlighted: false
     });
