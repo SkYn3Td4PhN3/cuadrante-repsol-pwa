@@ -1,3 +1,4 @@
+// Cuadrante Repsol PWA - Version: v0.1.2 - src/utils/rosterHelpers.ts
 import { RepsolShift, ShiftKind } from "../types/roster";
 
 export const MADRID_TZ = "Europe/Madrid";
