@@ -1,63 +1,30 @@
-// Cuadrante Repsol PWA - Version: v0.2.1 - src/App.tsx
+// Cuadrante Repsol PWA - Version: v0.2.2 - src/App.tsx
 import React, { useEffect, useState } from "react";
 import {
   RepsolAlertRule,
   RepsolSettings,
   RepsolShift,
-  RosterVisibilityPrefs,
-  ShiftColorPalette
+  RosterVisibilityPrefs
 } from "./types/roster";
 import { ShiftsTab } from "./components/ShiftsTab";
 import { CalendarAlertsTab } from "./components/CalendarAlertsTab";
+import { SettingsTab } from "./components/SettingsTab";
 import { syncRosterToWorker } from "./services/workerClient";
 import {
+  buildSampleRepsolShifts,
+  DEFAULT_REPSOL_RULES,
   DEFAULT_SHIFT_COLORS,
   DEFAULT_VISIBILITY_PREFS,
   MADRID_TZ
 } from "./utils/rosterHelpers";
 
-export const REPSOL_APP_VERSION = "v0.2.1";
+export const REPSOL_APP_VERSION = "v0.2.2";
 
 const STORAGE_KEYS = {
-  SHIFTS: "repsol_pwa_shifts_v021",
-  RULES: "repsol_pwa_rules_v021",
-  SETTINGS: "repsol_pwa_settings_v021"
+  SHIFTS: "repsol_pwa_shifts_v022",
+  RULES: "repsol_pwa_rules_v022",
+  SETTINGS: "repsol_pwa_settings_v022"
 };
-
-const INITIAL_RULES: RepsolAlertRule[] = [
-  {
-    id: "repsol-rule-1400",
-    enabled: true,
-    kind: "days_before",
-    daysBefore: 1,
-    fixedTime: "14:00",
-    shiftScope: "all",
-    chatTarget: "both",
-    template:
-      "🗓️ <b>Recordatorio de turno</b>\n• <b>Cuándo:</b> {cuando} {fecha_detalle}\n• <b>Turno:</b> {turno}\n• <b>Horario:</b> {inicio} - {fin}"
-  },
-  {
-    id: "repsol-rule-2000",
-    enabled: true,
-    kind: "days_before",
-    daysBefore: 1,
-    fixedTime: "20:00",
-    shiftScope: "all",
-    chatTarget: "both",
-    template:
-      "📌 <b>AVISO DE TURNO</b>\n▸ <b>{cuando}</b> {fecha_detalle}\n▸ <b>Turno:</b> <u>{turno}</u> (<i>{inicio} - {fin}</i>)"
-  },
-  {
-    id: "repsol-rule-30m",
-    enabled: true,
-    kind: "minutes_before",
-    minutesBefore: 30,
-    shiftScope: "all",
-    chatTarget: "both",
-    template:
-      "⚡ <b>{cuando}</b> · <b>{turno}</b> de <code>{inicio}</code> a <code>{fin}</code>"
-  }
-];
 
 const INITIAL_SETTINGS: RepsolSettings = {
   workerUrl: "",
@@ -66,7 +33,7 @@ const INITIAL_SETTINGS: RepsolSettings = {
   chatId2: "",
   profileLabel: "REPSOL",
   googleClientId: "",
-  googleCalendarId: "primary",
+  googleCalendarId: "",
   timezone: MADRID_TZ,
   colors: DEFAULT_SHIFT_COLORS,
   visibility: DEFAULT_VISIBILITY_PREFS
@@ -83,12 +50,14 @@ function readStorage<T>(key: string, fallback: T): T {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<"shifts" | "alerts">("shifts");
+  const [activeTab, setActiveTab] = useState<"shifts" | "alerts" | "settings">(
+    "shifts"
+  );
   const [shifts, setShifts] = useState<RepsolShift[]>(() =>
-    readStorage<RepsolShift[]>(STORAGE_KEYS.SHIFTS, [])
+    readStorage<RepsolShift[]>(STORAGE_KEYS.SHIFTS, buildSampleRepsolShifts())
   );
   const [rules, setRules] = useState<RepsolAlertRule[]>(() =>
-    readStorage<RepsolAlertRule[]>(STORAGE_KEYS.RULES, INITIAL_RULES)
+    readStorage<RepsolAlertRule[]>(STORAGE_KEYS.RULES, DEFAULT_REPSOL_RULES)
   );
   const [settings, setSettings] = useState<RepsolSettings>(() => {
     const loaded = readStorage<Partial<RepsolSettings>>(STORAGE_KEYS.SETTINGS, {});
@@ -155,22 +124,27 @@ export default function App() {
     setBannerNote(`Cuadrante actualizado (${merged.length} turnos en total).`);
   };
 
+  const handleLoadSampleData = () => {
+    const sample = buildSampleRepsolShifts();
+    setShifts(sample);
+    setBannerNote("Cargados turnos de prueba para comprobar calendario y cambios.");
+  };
+
   const handleUpdateRules = (nextRules: RepsolAlertRule[]) => {
     setRules(nextRules);
     setBannerNote("Reglas de aviso actualizadas.");
   };
 
-  const handleUpdateSettings = (nextSettings: RepsolSettings, syncNow: boolean = false) => {
+  const handleUpdateSettings = (
+    nextSettings: RepsolSettings,
+    syncNow: boolean = false
+  ) => {
     setSettings(nextSettings);
     if (syncNow && nextSettings.workerUrl && nextSettings.chatId1) {
       syncRosterToWorker(nextSettings, shifts, rules, "sync")
         .then(res => setBannerNote(res.message))
         .catch(() => {});
     }
-  };
-
-  const handleUpdateColors = (nextColors: ShiftColorPalette) => {
-    setSettings(prev => ({ ...prev, colors: nextColors }));
   };
 
   const handleUpdateVisibility = (nextVis: RosterVisibilityPrefs) => {
@@ -208,6 +182,13 @@ export default function App() {
         >
           2. Calendario Único y Avisos Telegram
         </button>
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === "settings" ? "active" : ""}`}
+          onClick={() => setActiveTab("settings")}
+        >
+          3. Ajustes
+        </button>
       </nav>
 
       {bannerNote && (
@@ -218,24 +199,34 @@ export default function App() {
         </div>
       )}
 
-      {activeTab === "shifts" ? (
+      {activeTab === "shifts" && (
         <ShiftsTab
           shifts={shifts}
           profileLabel={settings.profileLabel}
           colors={settings.colors}
           visibility={settings.visibility}
-          onUpdateColors={handleUpdateColors}
           onUpdateVisibility={handleUpdateVisibility}
           onSaveShifts={handleSaveShifts}
           onImportShifts={handleImportShifts}
+          onLoadSampleData={handleLoadSampleData}
         />
-      ) : (
+      )}
+
+      {activeTab === "alerts" && (
         <CalendarAlertsTab
           shifts={shifts}
           rules={rules}
           settings={settings}
           onUpdateRules={handleUpdateRules}
           onUpdateSettings={handleUpdateSettings}
+        />
+      )}
+
+      {activeTab === "settings" && (
+        <SettingsTab
+          settings={settings}
+          onSaveSettings={handleSaveSettings}
+          onResetSampleData={handleLoadSampleData}
         />
       )}
     </div>
