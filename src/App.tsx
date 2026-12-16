@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.2.0 - src/App.tsx
+// Cuadrante Repsol PWA - Version: v0.2.1 - src/App.tsx
 import React, { useEffect, useState } from "react";
 import {
   RepsolAlertRule,
@@ -16,12 +16,12 @@ import {
   MADRID_TZ
 } from "./utils/rosterHelpers";
 
-export const REPSOL_APP_VERSION = "v0.2.0";
+export const REPSOL_APP_VERSION = "v0.2.1";
 
 const STORAGE_KEYS = {
-  SHIFTS: "repsol_pwa_shifts_v020",
-  RULES: "repsol_pwa_rules_v020",
-  SETTINGS: "repsol_pwa_settings_v020"
+  SHIFTS: "repsol_pwa_shifts_v021",
+  RULES: "repsol_pwa_rules_v021",
+  SETTINGS: "repsol_pwa_settings_v021"
 };
 
 const INITIAL_RULES: RepsolAlertRule[] = [
@@ -187,7 +187,7 @@ export default function App() {
               Cuadrante Repsol <span className="ver-pill">{REPSOL_APP_VERSION}</span>
             </h1>
             <p className="sub">
-              Calendario mensual · Cambios rápidos · Avisos Telegram · Sin correo de empresa
+              Calendario mensual · Cambios rápidos · Avisos Telegram
             </p>
           </div>
         </div>
