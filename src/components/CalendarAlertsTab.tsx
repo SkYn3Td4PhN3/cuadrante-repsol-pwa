@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.1.4 - src/components/CalendarAlertsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.1.5 - src/components/CalendarAlertsTab.tsx
 import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertChatTarget,
@@ -16,7 +16,10 @@ import {
   requestGoogleCalendarToken
 } from "../services/googleCalendar";
 import { syncRosterToWorker } from "../services/workerClient";
-import { buildRepsolIcs, formatDateEs } from "../utils/rosterHelpers";
+import {
+  buildSingleCalendarWithDayBadgesIcs,
+  formatDateEs
+} from "../utils/rosterHelpers";
 
 interface CalendarAlertsTabProps {
   shifts: RepsolShift[];
@@ -96,7 +99,12 @@ export const CalendarAlertsTab: React.FC<CalendarAlertsTabProps> = ({
 
   const handleDownloadIcs = () => {
     const list = activeShifts.length > 0 ? activeShifts : shifts;
-    const icsContent = buildRepsolIcs("Cuadrante Repsol", list, false);
+    const icsContent = buildSingleCalendarWithDayBadgesIcs(
+      "Cuadrante Repsol",
+      list,
+      settings.profileLabel || "REPSOL",
+      settings.colors
+    );
     const blob = new Blob([icsContent], { type: "text/calendar;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -106,7 +114,7 @@ export const CalendarAlertsTab: React.FC<CalendarAlertsTabProps> = ({
     link.click();
     document.body.removeChild(link);
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setStatusMsg(`Descargado cuadrante_repsol.ics con ${list.length} turnos.`);
+    setStatusMsg(`Descargado cuadrante_repsol.ics con ${list.length} turnos y marcas de día.`);
   };
 
   const handleConnectGoogle = async () => {
@@ -265,12 +273,12 @@ export const CalendarAlertsTab: React.FC<CalendarAlertsTabProps> = ({
   return (
     <div>
       <div className="card">
-        <h2>Calendario (Uno Principal o Elegible) y .ICS</h2>
+        <h2>Calendario Único en Google Calendar y .ICS</h2>
         <p className="card-desc">
           Los avisos de Telegram salen directamente de tus turnos guardados, sin depender
-          de tener 5 calendarios. Aquí puedes descargar un <code>.ics</code> o seleccionar /
-          crear un calendario en Google Calendar añadiendo solo novedades sin borrar lo que ya
-          tenías.
+          de varios calendarios. Selecciona o crea <strong>un calendario</strong> en Google
+          Calendar o descarga el <code>.ics</code> añadiendo solo novedades sin borrar lo que
+          ya tenías.
         </p>
 
         <div className="grid-form">
