@@ -1,3 +1,4 @@
+// Cuadrante Repsol PWA - Version: v0.1.2 - src/types/roster.ts
 export type ShiftKind = "Mañana" | "Tarde" | "Noche" | "Partido" | "Libre" | "Otro";
 
 export interface RepsolShift {
