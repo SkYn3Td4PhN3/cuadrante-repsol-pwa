@@ -30,28 +30,22 @@ export const REPSOL_PRESET_TEMPLATES: Array<{
   html: string;
 }> = [
   {
-    id: "tpl-recordatorio",
-    name: "Recordatorio clásico (14:00h)",
+    id: "tpl-tarjeta-clara",
+    name: "✨ Tarjeta clara",
     html:
-      "🗓️ <b>Recordatorio de turno</b>\n• <b>Cuándo:</b> {cuando} {fecha_detalle}\n• <b>Turno:</b> {turno}\n• <b>Horario:</b> {inicio} - {fin}"
+      "🗓️ <b>Recordatorio de turno (ADYNA)</b>\n• <b>Cuándo:</b> {cuando} {fecha_detalle}\n• <b>Turno:</b> {turno}\n• <b>Horario:</b> {inicio} - {fin}"
   },
   {
-    id: "tpl-destacado",
-    name: "Aviso destacado (20:00h)",
-    html:
-      "📌 <b>AVISO DE TURNO</b>\n▸ <b>{cuando}</b> {fecha_detalle}\n▸ <b>Turno:</b> <u>{turno}</u> (<i>{inicio} - {fin}</i>)"
-  },
-  {
-    id: "tpl-previo",
-    name: "Entrada próxima (30 min antes)",
+    id: "tpl-aviso-rapido",
+    name: "⚡ Aviso rápido",
     html:
       "⚡ <b>{cuando}</b> · <b>{turno}</b> de <code>{inicio}</code> a <code>{fin}</code>"
   },
   {
-    id: "tpl-cambio",
-    name: "Aviso de turno y horario completo",
+    id: "tpl-destacado",
+    name: "📌 Destacado",
     html:
-      "🔄 <b>TURNO REPSOL</b>\n• <b>Fecha:</b> {fecha} ({cuando})\n• <b>Turno:</b> <b>{turno}</b>\n• <b>Franja:</b> {inicio} a {fin}"
+      "📌 <b>AVISO DE TURNO</b>\n▸ <b>{cuando}</b> {fecha_detalle}\n▸ <b>Turno:</b> <u>{turno}</u> (<i>{inicio} - {fin}</i>)"
   }
 ];
 

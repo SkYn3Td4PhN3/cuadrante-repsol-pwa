@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.2.2 - src/components/ShiftsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.2.5 - src/components/ShiftsTab.tsx
 import React, { useMemo, useState } from "react";
 import {
   RepsolShift,
@@ -87,9 +87,9 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
   const [dateInput, setDateInput] = useState<string>("");
   const [kindInput, setKindInput] = useState<ShiftKind>("Mañana");
   const [shiftUpperInput, setShiftUpperInput] = useState<string>("TURNO MAÑANA");
-  const [startInput, setStartInput] = useState<string>("06:00");
-  const [endInput, setEndInput] = useState<string>("14:00");
-  const [ownerInput, setOwnerInput] = useState<string>("REPSOL");
+  const [startInput, setStartInput] = useState<string>("06:30");
+  const [endInput, setEndInput] = useState<string>("14:30");
+  const [ownerInput, setOwnerInput] = useState<string>("ADYNA");
   const [notesInput, setNotesInput] = useState<string>("");
   const [swapTargetId, setSwapTargetId] = useState<string>("");
   const [importStatus, setImportStatus] = useState<string>("");
@@ -156,11 +156,32 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
     return map;
   }, [filteredShifts]);
 
+  const monthDays = useMemo(() => {
+    const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    const list: Array<{
+      isoDate: string;
+      dayNum: number;
+      isToday: boolean;
+      isPast: boolean;
+    }> = [];
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(
+        2,
+        "0"
+      )}`;
+      list.push({
+        isoDate: iso,
+        dayNum: d,
+        isToday: iso === nowInfo.isoDate,
+        isPast: iso < nowInfo.isoDate
+      });
+    }
+    return list;
+  }, [year, month, nowInfo]);
+
   const calendarCells = useMemo(() => {
     const firstDayUtc = new Date(Date.UTC(year, month, 1));
     const mondayOffset = (firstDayUtc.getUTCDay() + 6) % 7;
-    const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-
     const cells: Array<{
       isoDate: string | null;
       dayNum: number | null;
@@ -171,26 +192,14 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
     for (let i = 0; i < mondayOffset; i++) {
       cells.push({ isoDate: null, dayNum: null, isToday: false, isPast: false });
     }
-
-    for (let d = 1; d <= daysInMonth; d++) {
-      const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(
-        2,
-        "0"
-      )}`;
-      cells.push({
-        isoDate: iso,
-        dayNum: d,
-        isToday: iso === nowInfo.isoDate,
-        isPast: iso < nowInfo.isoDate
-      });
+    for (const mDay of monthDays) {
+      cells.push(mDay);
     }
-
     while (cells.length % 7 !== 0) {
       cells.push({ isoDate: null, dayNum: null, isToday: false, isPast: false });
     }
-
     return cells;
-  }, [year, month, nowInfo]);
+  }, [year, month, monthDays]);
 
   const upcomingSwapCandidates = useMemo(() => {
     return upcomingShiftsList.filter(s => s.id !== editingShift?.id);
@@ -226,9 +235,9 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
     setDateInput(normalizeIsoDate(shift.date));
     setKindInput(shift.kind);
     setShiftUpperInput((shift.shiftUpper || shift.kind).toUpperCase());
-    setStartInput(shift.startTime || "06:00");
-    setEndInput(shift.endTime || "14:00");
-    setOwnerInput((shift.ownerLabel || profileLabel || "REPSOL").toUpperCase());
+    setStartInput(shift.startTime || "06:30");
+    setEndInput(shift.endTime || "14:30");
+    setOwnerInput((shift.ownerLabel || profileLabel || "ADYNA").toUpperCase());
     setNotesInput(shift.notes || "");
     if (focusSwap) {
       const firstCand = upcomingShiftsList.find(c => c.id !== shift.id);
@@ -244,9 +253,9 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
     setDateInput(normalizeIsoDate(presetDate || nowInfo.isoDate));
     setKindInput("Mañana");
     setShiftUpperInput("TURNO MAÑANA");
-    setStartInput("06:00");
-    setEndInput("14:00");
-    setOwnerInput((profileLabel || "REPSOL").toUpperCase());
+    setStartInput("06:30");
+    setEndInput("14:30");
+    setOwnerInput((profileLabel || "ADYNA").toUpperCase());
     setNotesInput("");
     setSwapTargetId("");
   };
@@ -273,8 +282,8 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
         dayName: getWeekdayNameEs(cleanDate),
         kind: resolvedKind,
         shiftUpper: upperShift,
-        startTime: startInput || "06:00",
-        endTime: endInput || "14:00",
+        startTime: startInput || "06:30",
+        endTime: endInput || "14:30",
         ownerLabel: cleanOwner,
         notes: notesInput.trim() || undefined,
         selected: true,
@@ -358,6 +367,17 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
     ev.target.value = "";
   };
 
+  const activeMobileDays = useMemo(() => {
+    return monthDays.filter(d => {
+      if (visibility.hidePast && d.isPast) return false;
+      const dayShifts = shiftsByDate.get(d.isoDate) || [];
+      const dayBadge = visibility.showDaySummary
+        ? summaryByDate.get(d.isoDate)
+        : undefined;
+      return dayShifts.length > 0 || Boolean(dayBadge);
+    });
+  }, [monthDays, visibility, shiftsByDate, summaryByDate]);
+
   return (
     <div>
       <div className="card">
@@ -437,94 +457,176 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
               className="btn btn-sm"
               onClick={onLoadSampleData}
             >
-              Restablecer cuadrante real (23 nov - 17 ene)
+              Restablecer cuadrante real
             </button>
           </div>
         </div>
 
-        <div className="cal-weekdays">
-          <div>L</div>
-          <div>M</div>
-          <div>X</div>
-          <div>J</div>
-          <div>V</div>
-          <div>S</div>
-          <div>D</div>
+        {/* Vista de escritorio: cuadrícula mensual */}
+        <div className="desktop-cal-wrap">
+          <div className="cal-weekdays">
+            <div>L</div>
+            <div>M</div>
+            <div>X</div>
+            <div>J</div>
+            <div>V</div>
+            <div>S</div>
+            <div>D</div>
+          </div>
+
+          <div className="cal-month-grid">
+            {calendarCells.map((cell, idx) => {
+              if (!cell.isoDate || cell.dayNum === null) {
+                return (
+                  <div key={`empty-${idx}`} className="cal-day-cell empty-cell" />
+                );
+              }
+
+              const dayShifts = shiftsByDate.get(cell.isoDate) || [];
+              const dayBadge = visibility.showDaySummary
+                ? summaryByDate.get(cell.isoDate)
+                : undefined;
+
+              return (
+                <div
+                  key={cell.isoDate}
+                  className={`cal-day-cell ${cell.isToday ? "today-cell" : ""} ${
+                    cell.isPast ? "past-cell" : ""
+                  }`.trim()}
+                >
+                  <div className="cal-day-top">
+                    <span className="cal-day-num">
+                      {String(cell.dayNum).padStart(2, "0")}
+                    </span>
+                    {cell.isToday && <span className="today-tag">HOY</span>}
+                  </div>
+
+                  {dayBadge && (
+                    <div
+                      className="day-badge-pill"
+                      style={{ backgroundColor: dayBadge.color }}
+                      title={`${dayBadge.badgeType}: ${dayBadge.detail}`}
+                    >
+                      {dayBadge.badgeType}
+                    </div>
+                  )}
+
+                  {dayShifts.map(sh => {
+                    const chipColor = getShiftColorHex(sh, profileLabel, colors);
+                    return (
+                      <div
+                        key={sh.id}
+                        className="shift-chip"
+                        style={{ borderLeft: `3px solid ${chipColor}` }}
+                      >
+                        <div className="shift-chip-row">
+                          <span
+                            className="dot-sm"
+                            style={{ backgroundColor: chipColor }}
+                          />
+                          <span>
+                            {(sh.shiftUpper || sh.kind).toUpperCase()} · {sh.startTime}
+                          </span>
+                        </div>
+                        <span style={{ color: "var(--muted)", fontSize: "0.72rem" }}>
+                          {sh.ownerLabel}
+                        </span>
+                        {visibility.showNotes && sh.notes && (
+                          <span style={{ color: "#334155", fontSize: "0.7rem" }}>
+                            {sh.notes}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          className="swap-link-btn"
+                          onClick={() => openEditModal(sh, true)}
+                        >
+                          ⇄ Cambiar / Editar
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="cal-month-grid">
-          {calendarCells.map((cell, idx) => {
-            if (!cell.isoDate || cell.dayNum === null) {
-              return <div key={`empty-${idx}`} className="cal-day-cell empty-cell" />;
-            }
+        {/* Vista móvil: tarjetas legibles por día sin columnas diminutas */}
+        <div className="mobile-day-list">
+          {activeMobileDays.length === 0 ? (
+            <p className="note">
+              No hay turnos visibles en este mes con los filtros actuales.
+            </p>
+          ) : (
+            activeMobileDays.map(d => {
+              const dayShifts = shiftsByDate.get(d.isoDate) || [];
+              const dayBadge = visibility.showDaySummary
+                ? summaryByDate.get(d.isoDate)
+                : undefined;
+              const weekday = getWeekdayNameEs(d.isoDate);
 
-            const dayShifts = shiftsByDate.get(cell.isoDate) || [];
-            const dayBadge = visibility.showDaySummary
-              ? summaryByDate.get(cell.isoDate)
-              : undefined;
-
-            return (
-              <div
-                key={cell.isoDate}
-                className={`cal-day-cell ${cell.isToday ? "today-cell" : ""} ${
-                  cell.isPast ? "past-cell" : ""
-                }`.trim()}
-              >
-                <div className="cal-day-top">
-                  <span className="cal-day-num">
-                    {String(cell.dayNum).padStart(2, "0")}
-                  </span>
-                  {cell.isToday && <span className="today-tag">HOY</span>}
-                </div>
-
-                {dayBadge && (
-                  <div
-                    className="day-badge-pill"
-                    style={{ backgroundColor: dayBadge.color }}
-                    title={`${dayBadge.badgeType}: ${dayBadge.detail}`}
-                  >
-                    {dayBadge.badgeType}
-                  </div>
-                )}
-
-                {dayShifts.map(sh => {
-                  const chipColor = getShiftColorHex(sh, profileLabel, colors);
-                  return (
-                    <div
-                      key={sh.id}
-                      className="shift-chip"
-                      style={{ borderLeft: `3px solid ${chipColor}` }}
-                    >
-                      <div className="shift-chip-row">
-                        <span
-                          className="dot-sm"
-                          style={{ backgroundColor: chipColor }}
-                        />
-                        <span>
-                          {(sh.shiftUpper || sh.kind).toUpperCase()} · {sh.startTime}
-                        </span>
-                      </div>
-                      <span style={{ color: "var(--muted)", fontSize: "0.7rem" }}>
-                        {sh.ownerLabel}
-                      </span>
-                      {visibility.showNotes && sh.notes && (
-                        <span style={{ color: "#334155", fontSize: "0.68rem" }}>
-                          {sh.notes}
+              return (
+                <div
+                  key={d.isoDate}
+                  className={`mobile-day-card ${d.isToday ? "is-today" : ""}`}
+                >
+                  <div className="mobile-day-header">
+                    <div>
+                      <strong>
+                        {weekday} {formatDateEs(d.isoDate)}
+                      </strong>
+                      {d.isToday && (
+                        <span className="today-tag" style={{ marginLeft: 6 }}>
+                          HOY
                         </span>
                       )}
-                      <button
-                        type="button"
-                        className="swap-link-btn"
-                        onClick={() => openEditModal(sh, true)}
-                      >
-                        ⇄ Cambiar / Editar
-                      </button>
                     </div>
-                  );
-                })}
-              </div>
-            );
-          })}
+                    {dayBadge && (
+                      <span
+                        className="day-badge-pill"
+                        style={{ backgroundColor: dayBadge.color }}
+                      >
+                        {dayBadge.badgeType}
+                      </span>
+                    )}
+                  </div>
+
+                  {dayShifts.map(sh => {
+                    const chipColor = getShiftColorHex(sh, profileLabel, colors);
+                    return (
+                      <div
+                        key={sh.id}
+                        className="mobile-shift-item"
+                        style={{ borderLeft: `4px solid ${chipColor}` }}
+                      >
+                        <div>
+                          <div style={{ fontWeight: 700, fontSize: "0.88rem" }}>
+                            {sh.ownerLabel} · {(sh.shiftUpper || sh.kind).toUpperCase()}
+                          </div>
+                          <div style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+                            {sh.startTime} - {sh.endTime}
+                          </div>
+                          {visibility.showNotes && sh.notes && (
+                            <div style={{ fontSize: "0.78rem", color: "#334155" }}>
+                              {sh.notes}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => openEditModal(sh, true)}
+                        >
+                          ⇄ Cambio
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
 
@@ -543,7 +645,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
             className={`seg-btn ${viewFilter === "mine" ? "active" : ""}`}
             onClick={() => setViewFilter("mine")}
           >
-            Mis turnos
+            Mis turnos ({profileLabel})
           </button>
           <button
             type="button"
@@ -562,7 +664,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
         </div>
 
         <h3>Capas visibles</h3>
-        <div className="layer-pills" style={{ marginBottom: 12 }}>
+        <div className="layer-pills">
           <button
             type="button"
             className={`layer-btn ${visibility.showDaySummary ? "is-on" : ""}`}
@@ -574,8 +676,8 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
             }
           >
             {visibility.showDaySummary
-              ? "◉ Resumen día (MAÑANA / TARDE / PARTIDO)"
-              : "○ Resumen día oculto"}
+              ? "◉ Destaque ADYNA (M/T/P)"
+              : "○ Destaque ADYNA oculto"}
           </button>
           <button
             type="button"
@@ -587,7 +689,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
               })
             }
           >
-            {visibility.showCoworkers ? "◉ Cambios / Equipo" : "○ Cambios ocultos"}
+            {visibility.showCoworkers ? "◉ Equipo / Cambios" : "○ Equipo oculto"}
           </button>
           <button
             type="button"
@@ -611,27 +713,8 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
               })
             }
           >
-            {visibility.showNotes ? "◉ Notas" : "○ Notas ocultas"}
+            {visibility.showNotes ? "◉ Notas visibles" : "○ Notas ocultas"}
           </button>
-        </div>
-
-        <div className="legend-strip">
-          <span className="legend-chip">
-            <span className="dot-sm" style={{ backgroundColor: colors.morning }} />
-            TURNO MAÑANA
-          </span>
-          <span className="legend-chip">
-            <span className="dot-sm" style={{ backgroundColor: colors.afternoon }} />
-            TURNO TARDE
-          </span>
-          <span className="legend-chip">
-            <span className="dot-sm" style={{ backgroundColor: colors.party }} />
-            TURNO PARTIDO
-          </span>
-          <span className="legend-chip">
-            <span className="dot-sm" style={{ backgroundColor: colors.coworker }} />
-            Compañeras / Cambio
-          </span>
         </div>
       </div>
 

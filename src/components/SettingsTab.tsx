@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.2.2 - src/components/SettingsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.2.5 - src/components/SettingsTab.tsx
 import React, { useEffect, useState } from "react";
 import {
   RepsolSettings,
@@ -68,16 +68,16 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       visibility
     };
     onSaveSettings(next, true);
-    setSavedNotice("Ajustes guardados correctamente.");
+    setSavedNotice("Ajustes guardados.");
   };
 
-  const renderColorRow = (label: string, keyName: keyof ShiftColorPalette) => (
-    <div className="legend-chip" style={{ justifyContent: "space-between", width: "100%" }}>
-      <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+  const renderColorCard = (label: string, keyName: keyof ShiftColorPalette) => (
+    <div className="color-setting-card">
+      <div className="color-setting-top">
         <span className="dot-sm" style={{ backgroundColor: colors[keyName] }} />
-        <strong>{label}</strong>
-      </span>
-      <span style={{ display: "inline-flex", gap: 5 }}>
+        <span>{label}</span>
+      </div>
+      <div className="swatch-row">
         {COLOR_SWATCHES.map(hex => (
           <button
             key={hex}
@@ -85,30 +85,27 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             aria-label={`${label} ${hex}`}
             onClick={() => setColors(prev => ({ ...prev, [keyName]: hex }))}
             style={{
-              width: 18,
-              height: 18,
+              width: 24,
+              height: 24,
               borderRadius: "50%",
               backgroundColor: hex,
               border:
                 colors[keyName].toLowerCase() === hex.toLowerCase()
-                  ? "2px solid #0f172a"
-                  : "1px solid rgba(15,23,42,0.2)",
+                  ? "3px solid #0f172a"
+                  : "1px solid rgba(15,23,42,0.22)",
               cursor: "pointer",
               padding: 0
             }}
           />
         ))}
-      </span>
+      </div>
     </div>
   );
 
   return (
     <div>
       <div className="card">
-        <h2>Ajustes de Telegram (Worker + KV)</h2>
-        <p className="card-desc">
-          Conexión para recibir los avisos programados en Telegram y sincronizar cambios.
-        </p>
+        <h2>Telegram (Worker + KV)</h2>
         <div className="grid-form">
           <div className="field">
             <label htmlFor="cfgWorkerUrl">URL del Worker</label>
@@ -154,10 +151,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       </div>
 
       <div className="card">
-        <h2>Ajustes de Google Calendar y Perfil</h2>
-        <p className="card-desc">
-          Etiqueta neutra por defecto para poder compartirse entre compañeras.
-        </p>
+        <h2>Google Calendar y Perfil</h2>
         <div className="grid-form">
           <div className="field">
             <label htmlFor="cfgGoogleClientId">Google OAuth Client ID</label>
@@ -176,22 +170,19 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               type="text"
               value={profileLabel}
               onChange={e => setProfileLabel(e.target.value.toUpperCase())}
-              placeholder="REPSOL"
+              placeholder="ADYNA"
             />
           </div>
         </div>
       </div>
 
       <div className="card">
-        <h2>Personalización del Cuadrante y Colores</h2>
-        <p className="card-desc">
-          Colores y capas visibles por defecto en la vista mensual.
-        </p>
+        <h2>Colores de destaque (solo turnos propios)</h2>
         <div className="grid-form">
-          {renderColorRow("TURNO MAÑANA", "morning")}
-          {renderColorRow("TURNO TARDE", "afternoon")}
-          {renderColorRow("TURNO PARTIDO", "party")}
-          {renderColorRow("Compañeras / Cambio", "coworker")}
+          {renderColorCard("TURNO MAÑANA", "morning")}
+          {renderColorCard("TURNO TARDE", "afternoon")}
+          {renderColorCard("TURNO PARTIDO", "party")}
+          {renderColorCard("Equipo / Cambios", "coworker")}
         </div>
 
         <div className="layer-pills" style={{ marginTop: 12 }}>
@@ -206,8 +197,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             }
           >
             {visibility.showDaySummary
-              ? "◉ Resumen día visible"
-              : "○ Resumen día oculto"}
+              ? "◉ Destaque ADYNA visible"
+              : "○ Destaque ADYNA oculto"}
           </button>
           <button
             type="button"
@@ -220,8 +211,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             }
           >
             {visibility.showCoworkers
-              ? "◉ Cambios / Equipo visible"
-              : "○ Cambios / Equipo oculto"}
+              ? "◉ Equipo / Cambios visible"
+              : "○ Equipo oculto"}
           </button>
           <button
             type="button"

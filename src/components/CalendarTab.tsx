@@ -1,0 +1,234 @@
+// Cuadrante Repsol PWA - Version: v0.2.5 - src/components/CalendarTab.tsx
+import React, { useEffect, useMemo, useState } from "react";
+import { RepsolSettings, RepsolShift } from "../types/roster";
+import {
+  createGoogleCalendar,
+  GoogleCalEntry,
+  listWritableGoogleCalendars,
+  pushShiftsAdditiveToGoogle,
+  requestGoogleCalendarToken
+} from "../services/googleCalendar";
+import { buildSingleCalendarWithDayBadgesIcs } from "../utils/rosterHelpers";
+
+interface CalendarTabProps {
+  shifts: RepsolShift[];
+  settings: RepsolSettings;
+  onUpdateSettings: (nextSettings: RepsolSettings, syncNow?: boolean) => void;
+}
+
+export const CalendarTab: React.FC<CalendarTabProps> = ({
+  shifts,
+  settings,
+  onUpdateSettings
+}) => {
+  const [selectedCalId, setSelectedCalId] = useState<string>(
+    settings.googleCalendarId || ""
+  );
+  const [newCalName, setNewCalName] = useState<string>("Cuadrante Repsol");
+  const [googleToken, setGoogleToken] = useState<string>("");
+  const [googleCalendars, setGoogleCalendars] = useState<GoogleCalEntry[]>([]);
+  const [statusMsg, setStatusMsg] = useState<string>("");
+  const [busy, setBusy] = useState<boolean>(false);
+
+  useEffect(() => {
+    setSelectedCalId(settings.googleCalendarId || "");
+  }, [settings.googleCalendarId]);
+
+  const activeShifts = useMemo(
+    () => shifts.filter(s => s.selected !== false),
+    [shifts]
+  );
+
+  const handleDownloadIcs = () => {
+    const list = activeShifts.length > 0 ? activeShifts : shifts;
+    const icsContent = buildSingleCalendarWithDayBadgesIcs(
+      newCalName.trim() || "Cuadrante Repsol",
+      list,
+      settings.profileLabel || "ADYNA",
+      settings.colors
+    );
+    const blob = new Blob([icsContent], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "cuadrante_repsol.ics";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setStatusMsg(
+      `Descargado cuadrante_repsol.ics con ${list.length} turnos y marcas de día.`
+    );
+  };
+
+  const handleConnectAndList = async () => {
+    setBusy(true);
+    setStatusMsg("Conectando con Google Calendar...");
+    try {
+      let token = googleToken;
+      if (!token) {
+        token = await requestGoogleCalendarToken(settings.googleClientId || "");
+        setGoogleToken(token);
+      }
+      const list = await listWritableGoogleCalendars(token);
+      setGoogleCalendars(list);
+      if (list.length === 0) {
+        setStatusMsg(
+          "No hay calendarios con escritura. Pulsa 'Crear calendario nuevo' para crearlo."
+        );
+      } else {
+        const chosen = list.some(c => c.id === selectedCalId)
+          ? selectedCalId
+          : list[0].id;
+        setSelectedCalId(chosen);
+        onUpdateSettings({ ...settings, googleCalendarId: chosen }, false);
+        setStatusMsg(`Conectado (${list.length} calendarios disponibles).`);
+      }
+    } catch (err) {
+      setStatusMsg(
+        err instanceof Error ? err.message : "Error al conectar con Google Calendar."
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateCalendar = async () => {
+    const cleanName = newCalName.trim() || "Cuadrante Repsol";
+    setBusy(true);
+    setStatusMsg(`Creando calendario "${cleanName}"...`);
+    try {
+      let token = googleToken;
+      if (!token) {
+        token = await requestGoogleCalendarToken(settings.googleClientId || "");
+        setGoogleToken(token);
+      }
+      const created = await createGoogleCalendar(token, cleanName);
+      setGoogleCalendars(prev => [...prev.filter(c => c.id !== created.id), created]);
+      setSelectedCalId(created.id);
+      onUpdateSettings({ ...settings, googleCalendarId: created.id }, false);
+      setStatusMsg(`Calendario "${created.summary}" creado y seleccionado.`);
+    } catch (err) {
+      setStatusMsg(
+        err instanceof Error ? err.message : "No se pudo crear el calendario."
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSyncSingleCalendar = async () => {
+    setBusy(true);
+    setStatusMsg("Sincronizando calendario único sin duplicados...");
+    try {
+      let token = googleToken;
+      if (!token) {
+        token = await requestGoogleCalendarToken(settings.googleClientId || "");
+        setGoogleToken(token);
+      }
+      let targetId = selectedCalId || settings.googleCalendarId || "";
+      if (!targetId) {
+        const cleanName = newCalName.trim() || "Cuadrante Repsol";
+        const created = await createGoogleCalendar(token, cleanName);
+        targetId = created.id;
+        setGoogleCalendars(prev => [...prev.filter(c => c.id !== created.id), created]);
+        setSelectedCalId(created.id);
+        onUpdateSettings({ ...settings, googleCalendarId: created.id }, false);
+      }
+      const list = activeShifts.length > 0 ? activeShifts : shifts;
+      const result = await pushShiftsAdditiveToGoogle(token, targetId, list);
+      setStatusMsg(
+        `Listo sin duplicados: ${result.added} añadidos, ${result.skipped} ya existentes respetados.`
+      );
+    } catch (err) {
+      setStatusMsg(
+        err instanceof Error ? err.message : "Error al sincronizar con Google Calendar."
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="card">
+      <h2>Calendario Único (Seleccionar o Crear) y .ICS</h2>
+      <p className="card-desc">
+        Elige un calendario existente o crea uno nuevo. Si no hay ninguno seleccionado al
+        sincronizar, se creará uno automáticamente y se añadirán solo eventos nuevos sin
+        duplicar ni borrar eventos previos.
+      </p>
+
+      <div className="grid-form">
+        <div className="field">
+          <label htmlFor="repsolGcalSelect">1. Seleccionar calendario existente</label>
+          <select
+            id="repsolGcalSelect"
+            value={selectedCalId}
+            onChange={e => {
+              const val = e.target.value;
+              setSelectedCalId(val);
+              onUpdateSettings({ ...settings, googleCalendarId: val }, false);
+            }}
+          >
+            <option value="">-- Sin seleccionar (se creará uno nuevo) --</option>
+            {googleCalendars.map(cal => (
+              <option key={cal.id} value={cal.id}>
+                {cal.summary}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="field">
+          <label htmlFor="repsolNewCalName">
+            2. O nombre para crear calendario nuevo
+          </label>
+          <input
+            id="repsolNewCalName"
+            type="text"
+            value={newCalName}
+            onChange={e => setNewCalName(e.target.value)}
+            placeholder="Cuadrante Repsol"
+          />
+        </div>
+      </div>
+
+      <div className="actions">
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={busy}
+          onClick={handleConnectAndList}
+        >
+          Conectar y listar calendarios
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={busy}
+          onClick={handleCreateCalendar}
+        >
+          + Crear calendario nuevo
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          disabled={busy}
+          onClick={handleSyncSingleCalendar}
+        >
+          Sincronizar sin duplicados
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={busy}
+          onClick={handleDownloadIcs}
+        >
+          Descargar .ics
+        </button>
+      </div>
+
+      {statusMsg && <p className="note">{statusMsg}</p>}
+    </div>
+  );
+};

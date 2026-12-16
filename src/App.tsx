@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.2.4 - src/App.tsx
+// Cuadrante Repsol PWA - Version: v0.2.5 - src/App.tsx
 import React, { useEffect, useState } from "react";
 import {
   RepsolAlertRule,
@@ -7,7 +7,8 @@ import {
   RosterVisibilityPrefs
 } from "./types/roster";
 import { ShiftsTab } from "./components/ShiftsTab";
-import { CalendarAlertsTab } from "./components/CalendarAlertsTab";
+import { CalendarTab } from "./components/CalendarTab";
+import { AlertsTab } from "./components/AlertsTab";
 import { SettingsTab } from "./components/SettingsTab";
 import { syncRosterToWorker } from "./services/workerClient";
 import {
@@ -18,12 +19,12 @@ import {
   MADRID_TZ
 } from "./utils/rosterHelpers";
 
-export const REPSOL_APP_VERSION = "v0.2.4";
+export const REPSOL_APP_VERSION = "v0.2.5";
 
 const STORAGE_KEYS = {
-  SHIFTS: "repsol_pwa_shifts_v024",
-  RULES: "repsol_pwa_rules_v024",
-  SETTINGS: "repsol_pwa_settings_v024"
+  SHIFTS: "repsol_pwa_shifts_v025",
+  RULES: "repsol_pwa_rules_v025",
+  SETTINGS: "repsol_pwa_settings_v025"
 };
 
 const INITIAL_SETTINGS: RepsolSettings = {
@@ -50,9 +51,9 @@ function readStorage<T>(key: string, fallback: T): T {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<"shifts" | "alerts" | "settings">(
-    "shifts"
-  );
+  const [activeTab, setActiveTab] = useState<
+    "shifts" | "calendar" | "alerts" | "settings"
+  >("shifts");
   const [shifts, setShifts] = useState<RepsolShift[]>(() =>
     readStorage<RepsolShift[]>(STORAGE_KEYS.SHIFTS, buildRealSeedShifts())
   );
@@ -127,7 +128,9 @@ export default function App() {
   const handleLoadSampleData = () => {
     const sample = buildRealSeedShifts();
     setShifts(sample);
-    setBannerNote("Cargados los 211 turnos reales del cuadrante (23/11/2026 - 17/01/2027).");
+    setBannerNote(
+      "Cargados los 211 turnos reales del cuadrante (23/11/2026 - 17/01/2027)."
+    );
   };
 
   const handleUpdateRules = (nextRules: RepsolAlertRule[]) => {
@@ -160,9 +163,7 @@ export default function App() {
             <h1>
               Cuadrante Repsol <span className="ver-pill">{REPSOL_APP_VERSION}</span>
             </h1>
-            <p className="sub">
-              Calendario mensual · Cambios rápidos · Avisos Telegram
-            </p>
+            <p className="sub">Calendario · Cambios · Avisos Telegram</p>
           </div>
         </div>
       </header>
@@ -173,21 +174,28 @@ export default function App() {
           className={`tab-btn ${activeTab === "shifts" ? "active" : ""}`}
           onClick={() => setActiveTab("shifts")}
         >
-          1. Cuadrante y Cambios
+          1. Cuadrante
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === "calendar" ? "active" : ""}`}
+          onClick={() => setActiveTab("calendar")}
+        >
+          2. Calendario Único
         </button>
         <button
           type="button"
           className={`tab-btn ${activeTab === "alerts" ? "active" : ""}`}
           onClick={() => setActiveTab("alerts")}
         >
-          2. Calendario Único y Avisos Telegram
+          3. Avisos Telegram
         </button>
         <button
           type="button"
           className={`tab-btn ${activeTab === "settings" ? "active" : ""}`}
           onClick={() => setActiveTab("settings")}
         >
-          3. Ajustes
+          4. Ajustes
         </button>
       </nav>
 
@@ -212,13 +220,20 @@ export default function App() {
         />
       )}
 
+      {activeTab === "calendar" && (
+        <CalendarTab
+          shifts={shifts}
+          settings={settings}
+          onUpdateSettings={handleUpdateSettings}
+        />
+      )}
+
       {activeTab === "alerts" && (
-        <CalendarAlertsTab
+        <AlertsTab
           shifts={shifts}
           rules={rules}
           settings={settings}
           onUpdateRules={handleUpdateRules}
-          onUpdateSettings={handleUpdateSettings}
         />
       )}
 
