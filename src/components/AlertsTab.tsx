@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.2.5 - src/components/AlertsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.2.6 - src/components/AlertsTab.tsx
 import React, { useMemo, useState } from "react";
 import {
   AlertChatTarget,
@@ -9,7 +9,12 @@ import {
   RepsolShift
 } from "../types/roster";
 import { syncRosterToWorker } from "../services/workerClient";
-import { formatDateEs, REPSOL_PRESET_TEMPLATES } from "../utils/rosterHelpers";
+import {
+  formatDateEs,
+  getMadridNow,
+  isShiftPastInMadrid,
+  REPSOL_PRESET_TEMPLATES
+} from "../utils/rosterHelpers";
 
 interface AlertsTabProps {
   shifts: RepsolShift[];
@@ -17,6 +22,30 @@ interface AlertsTabProps {
   settings: RepsolSettings;
   onUpdateRules: (nextRules: RepsolAlertRule[]) => void;
 }
+
+const VARIABLE_TOKENS = [
+  "{cuando}",
+  "{fecha_detalle}",
+  "{turno}",
+  "{inicio}",
+  "{fin}",
+  "{fecha}"
+];
+
+const FORMAT_SNIPPETS: Array<{ label: string; snippet: string }> = [
+  { label: "B Negrita", snippet: "<b>texto</b>" },
+  { label: "I Cursiva", snippet: "<i>texto</i>" },
+  { label: "U Subrayado", snippet: "<u>texto</u>" },
+  { label: "S Tachado", snippet: "<s>texto</s>" },
+  { label: "Código", snippet: "<code>texto</code>" },
+  { label: "• Viñeta", snippet: "• " },
+  { label: "▸ Viñeta 2", snippet: "▸ " },
+  { label: "🗓️", snippet: "🗓️" },
+  { label: "🕒", snippet: "🕒" },
+  { label: "⚡", snippet: "⚡" },
+  { label: "📌", snippet: "📌" },
+  { label: "✅", snippet: "✅" }
+];
 
 function replaceTokenAll(source: string, token: string, value: string): string {
   return source.split(token).join(value);
@@ -32,14 +61,38 @@ export const AlertsTab: React.FC<AlertsTabProps> = ({
   const [busy, setBusy] = useState<boolean>(false);
 
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
-  const [ruleKind, setRuleKind] = useState<AlertRuleKind>("days_before");
-  const [exactDate, setExactDate] = useState<string>("2026-12-18");
+  const [ruleKind, setRuleKind] = useState<AlertRuleKind>("exact_datetime");
+  const [exactDate, setExactDate] = useState<string>("2026-12-01");
   const [daysBefore, setDaysBefore] = useState<number>(1);
   const [fixedTime, setFixedTime] = useState<string>("14:00");
   const [minutesBefore, setMinutesBefore] = useState<number>(30);
   const [shiftScope, setShiftScope] = useState<AlertShiftScope>("all");
   const [chatTarget, setChatTarget] = useState<AlertChatTarget>("both");
+  const [repeatMode, setRepeatMode] = useState<string>("Cada vez que haya turno seleccionado");
+  const [bubbleStyle, setBubbleStyle] = useState<"blue" | "dark">("blue");
   const [template, setTemplate] = useState<string>(REPSOL_PRESET_TEMPLATES[0].html);
+
+  const activeUpcomingShifts = useMemo(() => {
+    const nowInfo = getMadridNow();
+    const targetOwner = String(settings.profileLabel || "ADYNA")
+      .trim()
+      .toUpperCase();
+    return shifts
+      .filter(
+        s =>
+          s.selected !== false &&
+          !isShiftPastInMadrid(s, nowInfo) &&
+          String(s.ownerLabel || "")
+            .trim()
+            .toUpperCase() === targetOwner
+      )
+      .sort((a, b) => a.date.localeCompare(b.date));
+  }, [shifts, settings.profileLabel]);
+
+  const insertIntoTemplate = (textToInsert: string) => {
+    setTemplate(prev => `${prev}${prev.endsWith(" ") || prev.endsWith("
+") || !prev ? "" : " "}${textToInsert}`);
+  };
 
   const handleSyncWorker = async (mode: "sync" | "test") => {
     setBusy(true);
@@ -56,7 +109,7 @@ export const AlertsTab: React.FC<AlertsTabProps> = ({
   const startEditRule = (r: RepsolAlertRule) => {
     setEditingRuleId(r.id);
     setRuleKind(r.kind);
-    setExactDate(r.exactDate || "2026-12-18");
+    setExactDate(r.exactDate || "2026-12-01");
     setDaysBefore(r.daysBefore || 1);
     setFixedTime(r.fixedTime || "14:00");
     setMinutesBefore(r.minutesBefore || 30);
@@ -67,7 +120,8 @@ export const AlertsTab: React.FC<AlertsTabProps> = ({
 
   const resetRuleEditor = () => {
     setEditingRuleId(null);
-    setRuleKind("days_before");
+    setRuleKind("exact_datetime");
+    setExactDate("2026-12-01");
     setDaysBefore(1);
     setFixedTime("14:00");
     setMinutesBefore(30);
@@ -102,21 +156,12 @@ export const AlertsTab: React.FC<AlertsTabProps> = ({
 
     onUpdateRules(nextRules);
     setStatusMsg(
-      editingRuleId
-        ? "Regla editada. Pulsa 'Sincronizar con Telegram' para enviarla."
-        : "Regla añadida. Pulsa 'Sincronizar con Telegram' para enviarla."
+      editingRuleId ? "Regla actualizada." : "Regla añadida."
     );
     resetRuleEditor();
   };
 
   const previewHtml = useMemo(() => {
-    const sample = shifts.find(
-      s =>
-        s.selected !== false &&
-        String(s.ownerLabel || "").trim().toUpperCase() ===
-          String(settings.profileLabel || "ADYNA").trim().toUpperCase()
-    ) || shifts[0];
-
     const whenText =
       ruleKind === "minutes_before"
         ? "Hoy"
@@ -126,14 +171,10 @@ export const AlertsTab: React.FC<AlertsTabProps> = ({
         ? "Mañana"
         : `En ${daysBefore} días`;
     const dateDetail =
-      ruleKind === "minutes_before"
-        ? ""
-        : sample
-        ? `${sample.dayName.toLowerCase()} ${sample.dateEs || formatDateEs(sample.date)}`
-        : "viernes 18/12/2026";
-    const shiftUpper = (sample?.shiftUpper || sample?.kind || "TURNO MAÑANA").toUpperCase();
-    const startVal = sample?.startTime || "06:30";
-    const endVal = sample?.endTime || "14:30";
+      ruleKind === "minutes_before" ? "" : "lunes 30/11/2026";
+    const shiftUpper = "TARDE";
+    const startVal = "14:30";
+    const endVal = "22:30";
 
     let output = template || REPSOL_PRESET_TEMPLATES[0].html;
     output = replaceTokenAll(output, "{cuando}", whenText);
@@ -141,139 +182,52 @@ export const AlertsTab: React.FC<AlertsTabProps> = ({
     output = replaceTokenAll(output, "{turno}", shiftUpper);
     output = replaceTokenAll(output, "{inicio}", startVal);
     output = replaceTokenAll(output, "{fin}", endVal);
-    output = replaceTokenAll(output, "{fecha}", sample?.dateEs || "18/12/2026");
+    output = replaceTokenAll(output, "{fecha}", "30/11/2026");
     return output;
-  }, [template, ruleKind, daysBefore, shifts, settings.profileLabel]);
+  }, [template, ruleKind, daysBefore]);
 
   return (
-    <div className="card">
-      <h2>Avisos Telegram (Reglas y Plantillas)</h2>
-      <p className="card-desc">
-        Los avisos salen directamente de tus turnos guardados en <code>Europe/Madrid</code>,
-        enviando siempre <code>{`{turno}`}</code> en MAYÚSCULAS.
-      </p>
-
-      <div className="actions" style={{ marginTop: 0, marginBottom: 14 }}>
-        <button
-          type="button"
-          className="btn btn-primary btn-sm"
-          disabled={busy}
-          onClick={() => handleSyncWorker("sync")}
-        >
-          Sincronizar con Telegram
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm"
-          disabled={busy}
-          onClick={() => handleSyncWorker("test")}
-        >
-          Enviar prueba ahora
-        </button>
-      </div>
-
-      <h3>Reglas configuradas ({rules.length})</h3>
-      {rules.map(r => (
-        <div
-          key={r.id}
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: 8,
-            padding: "9px 11px",
-            border: "1px solid var(--border)",
-            borderRadius: 10,
-            marginBottom: 8,
-            background: "var(--surface-soft)"
-          }}
-        >
-          <div style={{ fontSize: "0.85rem" }}>
-            <strong>
-              {r.kind === "minutes_before"
-                ? `${r.minutesBefore} min antes`
-                : r.kind === "exact_datetime"
-                ? `${formatDateEs(r.exactDate || "")} · ${r.fixedTime}h`
-                : `${r.daysBefore || 1} día(s) antes · ${r.fixedTime}h`}
-            </strong>{" "}
-            · Filtro: <code>{r.shiftScope}</code> · Destino: <code>{r.chatTarget}</code>
-          </div>
-          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-            <input
-              type="checkbox"
-              checked={r.enabled}
-              onChange={() => {
-                onUpdateRules(
-                  rules.map(item =>
-                    item.id === r.id ? { ...item, enabled: !item.enabled } : item
-                  )
-                );
-              }}
-            />
+    <div>
+      <div className="card">
+        <div className="toolbar-row">
+          <h2>Añadir o editar regla de aviso</h2>
+          <div className="actions-inline">
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={busy}
+              onClick={() => handleSyncWorker("sync")}
+            >
+              Sincronizar nube
+            </button>
             <button
               type="button"
               className="btn btn-sm"
-              onClick={() => startEditRule(r)}
+              disabled={busy}
+              onClick={() => handleSyncWorker("test")}
             >
-              Editar
-            </button>
-            <button
-              type="button"
-              className="btn btn-danger btn-sm"
-              onClick={() => {
-                if (editingRuleId === r.id) resetRuleEditor();
-                onUpdateRules(rules.filter(item => item.id !== r.id));
-              }}
-            >
-              Quitar
+              Enviar prueba
             </button>
           </div>
-        </div>
-      ))}
-
-      <div style={{ marginTop: 14 }}>
-        <h3>{editingRuleId ? "Editando regla" : "Nueva regla de aviso"}</h3>
-
-        <div className="field" style={{ marginBottom: 10 }}>
-          <label htmlFor="repsolPresetSelect">
-            Plantillas de mensaje (✨ Tarjeta clara / ⚡ Aviso rápido / 📌 Destacado)
-          </label>
-          <select
-            id="repsolPresetSelect"
-            value=""
-            onChange={e => {
-              const chosen = REPSOL_PRESET_TEMPLATES.find(
-                p => p.id === e.target.value
-              );
-              if (chosen) setTemplate(chosen.html);
-            }}
-          >
-            <option value="">-- Elegir plantilla de mensaje --</option>
-            {REPSOL_PRESET_TEMPLATES.map(p => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
         </div>
 
         <div className="grid-form">
           <div className="field">
-            <label htmlFor="repsolRuleKind">Tipo de aviso</label>
+            <label htmlFor="repsolRuleKind">Tipo de regla</label>
             <select
               id="repsolRuleKind"
               value={ruleKind}
               onChange={e => setRuleKind(e.target.value as AlertRuleKind)}
             >
+              <option value="exact_datetime">Fecha y hora exactas</option>
               <option value="days_before">X días antes a hora fija</option>
               <option value="minutes_before">Minutos antes del inicio</option>
-              <option value="exact_datetime">Fecha y hora exactas</option>
             </select>
           </div>
+
           {ruleKind === "exact_datetime" && (
             <div className="field">
-              <label htmlFor="repsolExactDate">Fecha exacta</label>
+              <label htmlFor="repsolExactDate">Fecha exacta del aviso</label>
               <input
                 id="repsolExactDate"
                 type="date"
@@ -282,6 +236,7 @@ export const AlertsTab: React.FC<AlertsTabProps> = ({
               />
             </div>
           )}
+
           {ruleKind === "days_before" && (
             <div className="field">
               <label htmlFor="repsolDaysBefore">Días antes</label>
@@ -295,9 +250,12 @@ export const AlertsTab: React.FC<AlertsTabProps> = ({
               />
             </div>
           )}
+
           {ruleKind !== "minutes_before" && (
             <div className="field">
-              <label htmlFor="repsolFixedTime">Hora de envío</label>
+              <label htmlFor="repsolFixedTime">
+                Hora exacta de envío (Europe/Madrid)
+              </label>
               <input
                 id="repsolFixedTime"
                 type="time"
@@ -306,9 +264,10 @@ export const AlertsTab: React.FC<AlertsTabProps> = ({
               />
             </div>
           )}
+
           {ruleKind === "minutes_before" && (
             <div className="field">
-              <label htmlFor="repsolMinsBefore">Minutos antes</label>
+              <label htmlFor="repsolMinsBefore">Minutos antes del inicio</label>
               <input
                 id="repsolMinsBefore"
                 type="number"
@@ -320,35 +279,108 @@ export const AlertsTab: React.FC<AlertsTabProps> = ({
               />
             </div>
           )}
+
           <div className="field">
-            <label htmlFor="repsolShiftScope">Filtro de turnos</label>
+            <label htmlFor="repsolShiftScope">
+              Turnos de {settings.profileLabel} a los que aplica
+            </label>
             <select
               id="repsolShiftScope"
               value={shiftScope}
               onChange={e => setShiftScope(e.target.value as AlertShiftScope)}
             >
-              <option value="all">Todos los turnos activos</option>
-              <option value="morning">Solo MAÑANA</option>
-              <option value="afternoon">Solo TARDE</option>
-              <option value="highlighted">Solo destacados</option>
+              <option value="all">Todos los turnos seleccionados</option>
+              <option value="morning">Solo turnos de MAÑANA</option>
+              <option value="afternoon">Solo turnos de TARDE</option>
+              <option value="highlighted">Solo turnos destacados</option>
             </select>
           </div>
+
           <div className="field">
-            <label htmlFor="repsolChatTarget">Destinatarios</label>
+            <label htmlFor="repsolChatTarget">Destinatarios Telegram de esta regla</label>
             <select
               id="repsolChatTarget"
               value={chatTarget}
               onChange={e => setChatTarget(e.target.value as AlertChatTarget)}
             >
-              <option value="both">Chat ID 1 y Chat ID 2</option>
+              <option value="both">Chat ID1 y Chat ID2</option>
               <option value="chat1">Solo Chat ID 1</option>
               <option value="chat2">Solo Chat ID 2</option>
             </select>
           </div>
+
+          <div className="field">
+            <label htmlFor="repsolRepeatMode">Repetición</label>
+            <select
+              id="repsolRepeatMode"
+              value={repeatMode}
+              onChange={e => setRepeatMode(e.target.value)}
+            >
+              <option value="Cada vez que haya turno seleccionado">
+                Cada vez que haya turno seleccionado
+              </option>
+              <option value="Solo para el próximo turno">Solo para el próximo turno</option>
+            </select>
+          </div>
         </div>
 
-        <div className="field" style={{ marginTop: 10 }}>
-          <label htmlFor="repsolRuleTemplate">Mensaje HTML de Telegram</label>
+        <div className="field" style={{ marginTop: 8 }}>
+          <label>Variables disponibles (pulsa para insertar)</label>
+          <div className="chip-toolbar">
+            {VARIABLE_TOKENS.map(tok => (
+              <button
+                key={tok}
+                type="button"
+                className="insert-chip"
+                onClick={() => insertIntoTemplate(tok)}
+              >
+                {tok}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field" style={{ marginTop: 8 }}>
+          <label>Formato de texto, viñetas y emojis compatibles con Telegram</label>
+          <div className="chip-toolbar">
+            {FORMAT_SNIPPETS.map(fmt => (
+              <button
+                key={fmt.label}
+                type="button"
+                className="insert-chip"
+                onClick={() => insertIntoTemplate(fmt.snippet)}
+              >
+                {fmt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field" style={{ marginTop: 8 }}>
+          <label>Plantillas rápidas</label>
+          <div className="chip-toolbar">
+            {REPSOL_PRESET_TEMPLATES.map(p => (
+              <button
+                key={p.id}
+                type="button"
+                className={`insert-chip ${template === p.html ? "preset-active" : ""}`}
+                onClick={() => setTemplate(p.html)}
+              >
+                {p.name}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="insert-chip"
+              onClick={() => setTemplate("")}
+            >
+              Nueva regla limpia
+            </button>
+          </div>
+        </div>
+
+        <div className="field" style={{ marginTop: 8 }}>
+          <label htmlFor="repsolRuleTemplate">Plantilla del mensaje</label>
           <textarea
             id="repsolRuleTemplate"
             rows={4}
@@ -357,39 +389,117 @@ export const AlertsTab: React.FC<AlertsTabProps> = ({
           />
         </div>
 
-        <div className="note">
-          <strong>Vista previa:</strong>
+        <div className="tg-preview-panel">
+          <div className="toolbar-row" style={{ marginBottom: 6 }}>
+            <span style={{ color: "#e2e8f0", fontSize: "0.78rem", fontWeight: 700 }}>
+              Vista previa en Telegram:
+            </span>
+            <select
+              value={bubbleStyle}
+              onChange={e =>
+                setBubbleStyle(e.target.value === "dark" ? "dark" : "blue")
+              }
+              style={{
+                width: "auto",
+                minHeight: 28,
+                padding: "2px 8px",
+                fontSize: "0.74rem"
+              }}
+            >
+              <option value="blue">Burbuja Telegram estándar</option>
+              <option value="dark">Burbuja oscura</option>
+            </select>
+          </div>
           <div
-            style={{
-              marginTop: 6,
-              padding: 10,
-              borderRadius: 10,
-              background: "#0b141a",
-              border: "1px solid var(--border)",
-              whiteSpace: "pre-line",
-              color: "#ffffff"
-            }}
+            className={`tg-bubble ${bubbleStyle === "dark" ? "bubble-dark" : ""}`}
             dangerouslySetInnerHTML={{ __html: previewHtml }}
           />
         </div>
 
-        <div className="actions">
+        <div className="actions-inline" style={{ marginTop: 10 }}>
           <button
             type="button"
-            className="btn btn-primary btn-sm"
+            className="btn btn-accent btn-sm"
             onClick={handleSaveRule}
           >
             {editingRuleId ? "Guardar cambios de regla" : "+ Añadir regla"}
           </button>
-          {editingRuleId && (
-            <button type="button" className="btn btn-sm" onClick={resetRuleEditor}>
-              Cancelar edición
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => {
+              onUpdateRules(rules);
+              setStatusMsg("Reglas restauradas (14:00, 20:00 y -30 min).");
+            }}
+          >
+            Restaurar reglas (14:00, 20:00 y -30 min)
+          </button>
         </div>
-      </div>
 
-      {statusMsg && <p className="note">{statusMsg}</p>}
+        <div style={{ marginTop: 12 }}>
+          <h3>Reglas activas ({rules.length})</h3>
+          {rules.map(r => (
+            <div key={r.id} className="day-detail-item">
+              <div>
+                <strong>
+                  {r.kind === "minutes_before"
+                    ? `${r.minutesBefore} min antes`
+                    : r.kind === "exact_datetime"
+                    ? `${formatDateEs(r.exactDate || "")} · ${r.fixedTime}h`
+                    : `${r.daysBefore || 1} día(s) antes · ${r.fixedTime}h`}
+                </strong>{" "}
+                · <code>{r.shiftScope}</code> · <code>{r.chatTarget}</code>
+              </div>
+              <div className="actions-inline">
+                <input
+                  type="checkbox"
+                  checked={r.enabled}
+                  onChange={() =>
+                    onUpdateRules(
+                      rules.map(item =>
+                        item.id === r.id ? { ...item, enabled: !item.enabled } : item
+                      )
+                    )
+                  }
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => startEditRule(r)}
+                >
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={() =>
+                    onUpdateRules(rules.filter(item => item.id !== r.id))
+                  }
+                >
+                  Quitar
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div style={{ marginTop: 12 }}>
+          <h3>
+            Turnos activos de {settings.profileLabel} ({activeUpcomingShifts.length})
+          </h3>
+          {activeUpcomingShifts.slice(0, 8).map(s => (
+            <div key={s.id} className="day-detail-item">
+              <span>
+                <strong>{s.dateEs || formatDateEs(s.date)}</strong> ({s.dayName}) ·{" "}
+                <strong>{(s.shiftUpper || s.kind).toUpperCase()}</strong> ({s.startTime}-
+                {s.endTime})
+              </span>
+            </div>
+          ))}
+        </div>
+
+        {statusMsg && <p className="note">{statusMsg}</p>}
+      </div>
     </div>
   );
 };
