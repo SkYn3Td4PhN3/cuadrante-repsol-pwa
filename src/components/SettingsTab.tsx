@@ -33,7 +33,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [chatId1, setChatId1] = useState<string>(settings.chatId1 || "");
   const [chatId2, setChatId2] = useState<string>(settings.chatId2 || "");
   const [profileLabel, setProfileLabel] = useState<string>(
-    settings.profileLabel || "REPSOL"
+    settings.profileLabel || "ADYNA"
   );
   const [googleClientId, setGoogleClientId] = useState<string>(
     settings.googleClientId || ""
@@ -49,7 +49,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     setApiSecret(settings.apiSecret || "");
     setChatId1(settings.chatId1 || "");
     setChatId2(settings.chatId2 || "");
-    setProfileLabel(settings.profileLabel || "REPSOL");
+    setProfileLabel(settings.profileLabel || "ADYNA");
     setGoogleClientId(settings.googleClientId || "");
     setColors(settings.colors);
     setVisibility(settings.visibility);
@@ -62,7 +62,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       apiSecret: apiSecret.trim(),
       chatId1: chatId1.trim(),
       chatId2: chatId2.trim(),
-      profileLabel: (profileLabel.trim() || "REPSOL").toUpperCase(),
+      profileLabel: (profileLabel.trim() || "ADYNA").toUpperCase(),
       googleClientId: googleClientId.trim(),
       colors,
       visibility
@@ -256,7 +256,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             className="btn btn-sm"
             onClick={onResetSampleData}
           >
-            Restablecer turnos de prueba
+            Restablecer cuadrante real
           </button>
         </div>
 

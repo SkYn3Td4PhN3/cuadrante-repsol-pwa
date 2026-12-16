@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.2.3 - src/App.tsx
+// Cuadrante Repsol PWA - Version: v0.2.4 - src/App.tsx
 import React, { useEffect, useState } from "react";
 import {
   RepsolAlertRule,
@@ -11,19 +11,19 @@ import { CalendarAlertsTab } from "./components/CalendarAlertsTab";
 import { SettingsTab } from "./components/SettingsTab";
 import { syncRosterToWorker } from "./services/workerClient";
 import {
-  buildSampleRepsolShifts,
+  buildRealSeedShifts,
   DEFAULT_REPSOL_RULES,
   DEFAULT_SHIFT_COLORS,
   DEFAULT_VISIBILITY_PREFS,
   MADRID_TZ
 } from "./utils/rosterHelpers";
 
-export const REPSOL_APP_VERSION = "v0.2.3";
+export const REPSOL_APP_VERSION = "v0.2.4";
 
 const STORAGE_KEYS = {
-  SHIFTS: "repsol_pwa_shifts_v023",
-  RULES: "repsol_pwa_rules_v023",
-  SETTINGS: "repsol_pwa_settings_v023"
+  SHIFTS: "repsol_pwa_shifts_v024",
+  RULES: "repsol_pwa_rules_v024",
+  SETTINGS: "repsol_pwa_settings_v024"
 };
 
 const INITIAL_SETTINGS: RepsolSettings = {
@@ -31,7 +31,7 @@ const INITIAL_SETTINGS: RepsolSettings = {
   apiSecret: "",
   chatId1: "",
   chatId2: "",
-  profileLabel: "REPSOL",
+  profileLabel: "ADYNA",
   googleClientId: "",
   googleCalendarId: "",
   timezone: MADRID_TZ,
@@ -54,7 +54,7 @@ export default function App() {
     "shifts"
   );
   const [shifts, setShifts] = useState<RepsolShift[]>(() =>
-    readStorage<RepsolShift[]>(STORAGE_KEYS.SHIFTS, buildSampleRepsolShifts())
+    readStorage<RepsolShift[]>(STORAGE_KEYS.SHIFTS, buildRealSeedShifts())
   );
   const [rules, setRules] = useState<RepsolAlertRule[]>(() =>
     readStorage<RepsolAlertRule[]>(STORAGE_KEYS.RULES, DEFAULT_REPSOL_RULES)
@@ -125,9 +125,9 @@ export default function App() {
   };
 
   const handleLoadSampleData = () => {
-    const sample = buildSampleRepsolShifts();
+    const sample = buildRealSeedShifts();
     setShifts(sample);
-    setBannerNote("Cargados turnos de prueba para comprobar calendario y cambios.");
+    setBannerNote("Cargados los 211 turnos reales del cuadrante (23/11/2026 - 17/01/2027).");
   };
 
   const handleUpdateRules = (nextRules: RepsolAlertRule[]) => {

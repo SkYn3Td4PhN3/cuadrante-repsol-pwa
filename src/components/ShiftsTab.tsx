@@ -263,7 +263,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
 
     const upperShift = (shiftUpperInput || kindInput).trim().toUpperCase();
     const resolvedKind = normalizeShiftKind(kindInput, upperShift);
-    const cleanOwner = (ownerInput || profileLabel || "REPSOL").trim().toUpperCase();
+    const cleanOwner = (ownerInput || profileLabel || "ADYNA").trim().toUpperCase();
 
     if (isNewModal) {
       const created: RepsolShift = {
@@ -344,7 +344,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
     const file = ev.target.files?.[0];
     if (!file) return;
     const text = await file.text();
-    const ownerDefault = (profileLabel || "REPSOL").toUpperCase();
+    const ownerDefault = (profileLabel || "ADYNA").toUpperCase();
     const parsed = file.name.toLowerCase().endsWith(".ics")
       ? parseIcsToShifts(text, ownerDefault)
       : parseCsvOrJsonToShifts(text, file.name, ownerDefault);
@@ -437,7 +437,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
               className="btn btn-sm"
               onClick={onLoadSampleData}
             >
-              Cargar datos de prueba
+              Restablecer cuadrante real (23 nov - 17 ene)
             </button>
           </div>
         </div>
