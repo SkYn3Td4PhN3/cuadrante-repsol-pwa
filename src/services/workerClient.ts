@@ -1,3 +1,4 @@
+// Cuadrante Repsol PWA - Version: v0.1.2 - src/services/workerClient.ts
 import {
   RepsolAlertRule,
   RepsolCloudPayload,
