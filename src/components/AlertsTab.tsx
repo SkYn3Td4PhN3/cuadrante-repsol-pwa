@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.2.6 - src/components/AlertsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.2.7 - src/components/AlertsTab.tsx
 import React, { useMemo, useState } from "react";
 import {
   AlertChatTarget,
@@ -68,7 +68,9 @@ export const AlertsTab: React.FC<AlertsTabProps> = ({
   const [minutesBefore, setMinutesBefore] = useState<number>(30);
   const [shiftScope, setShiftScope] = useState<AlertShiftScope>("all");
   const [chatTarget, setChatTarget] = useState<AlertChatTarget>("both");
-  const [repeatMode, setRepeatMode] = useState<string>("Cada vez que haya turno seleccionado");
+  const [repeatMode, setRepeatMode] = useState<string>(
+    "Cada vez que haya turno seleccionado"
+  );
   const [bubbleStyle, setBubbleStyle] = useState<"blue" | "dark">("blue");
   const [template, setTemplate] = useState<string>(REPSOL_PRESET_TEMPLATES[0].html);
 
@@ -90,8 +92,11 @@ export const AlertsTab: React.FC<AlertsTabProps> = ({
   }, [shifts, settings.profileLabel]);
 
   const insertIntoTemplate = (textToInsert: string) => {
-    setTemplate(prev => `${prev}${prev.endsWith(" ") || prev.endsWith("
-") || !prev ? "" : " "}${textToInsert}`);
+    setTemplate(prev => {
+      const needsSpace =
+        prev.length > 0 && !prev.endsWith(" ") && !prev.endsWith("\n");
+      return `${prev}${needsSpace ? " " : ""}${textToInsert}`;
+    });
   };
 
   const handleSyncWorker = async (mode: "sync" | "test") => {
@@ -155,9 +160,7 @@ export const AlertsTab: React.FC<AlertsTabProps> = ({
       : [...rules, built];
 
     onUpdateRules(nextRules);
-    setStatusMsg(
-      editingRuleId ? "Regla actualizada." : "Regla añadida."
-    );
+    setStatusMsg(editingRuleId ? "Regla actualizada." : "Regla añadida.");
     resetRuleEditor();
   };
 
@@ -170,8 +173,7 @@ export const AlertsTab: React.FC<AlertsTabProps> = ({
         : Number(daysBefore || 1) === 1
         ? "Mañana"
         : `En ${daysBefore} días`;
-    const dateDetail =
-      ruleKind === "minutes_before" ? "" : "lunes 30/11/2026";
+    const dateDetail = ruleKind === "minutes_before" ? "" : "lunes 30/11/2026";
     const shiftUpper = "TARDE";
     const startVal = "14:30";
     const endVal = "22:30";
