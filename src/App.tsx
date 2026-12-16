@@ -1,21 +1,27 @@
-// Cuadrante Repsol PWA - Version: v0.1.4 - src/App.tsx
+// Cuadrante Repsol PWA - Version: v0.1.5 - src/App.tsx
 import React, { useEffect, useState } from "react";
 import {
   RepsolAlertRule,
   RepsolSettings,
-  RepsolShift
+  RepsolShift,
+  RosterVisibilityPrefs,
+  ShiftColorPalette
 } from "./types/roster";
 import { ShiftsTab } from "./components/ShiftsTab";
 import { CalendarAlertsTab } from "./components/CalendarAlertsTab";
 import { syncRosterToWorker } from "./services/workerClient";
-import { MADRID_TZ } from "./utils/rosterHelpers";
+import {
+  DEFAULT_SHIFT_COLORS,
+  DEFAULT_VISIBILITY_PREFS,
+  MADRID_TZ
+} from "./utils/rosterHelpers";
 
-export const REPSOL_APP_VERSION = "v0.1.4";
+export const REPSOL_APP_VERSION = "v0.1.5";
 
 const STORAGE_KEYS = {
-  SHIFTS: "repsol_pwa_shifts_v014",
-  RULES: "repsol_pwa_rules_v014",
-  SETTINGS: "repsol_pwa_settings_v014"
+  SHIFTS: "repsol_pwa_shifts_v015",
+  RULES: "repsol_pwa_rules_v015",
+  SETTINGS: "repsol_pwa_settings_v015"
 };
 
 const INITIAL_RULES: RepsolAlertRule[] = [
@@ -61,7 +67,9 @@ const INITIAL_SETTINGS: RepsolSettings = {
   profileLabel: "REPSOL",
   googleClientId: "",
   googleCalendarId: "primary",
-  timezone: MADRID_TZ
+  timezone: MADRID_TZ,
+  colors: DEFAULT_SHIFT_COLORS,
+  visibility: DEFAULT_VISIBILITY_PREFS
 };
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -82,9 +90,15 @@ export default function App() {
   const [rules, setRules] = useState<RepsolAlertRule[]>(() =>
     readStorage<RepsolAlertRule[]>(STORAGE_KEYS.RULES, INITIAL_RULES)
   );
-  const [settings, setSettings] = useState<RepsolSettings>(() =>
-    readStorage<RepsolSettings>(STORAGE_KEYS.SETTINGS, INITIAL_SETTINGS)
-  );
+  const [settings, setSettings] = useState<RepsolSettings>(() => {
+    const loaded = readStorage<Partial<RepsolSettings>>(STORAGE_KEYS.SETTINGS, {});
+    return {
+      ...INITIAL_SETTINGS,
+      ...loaded,
+      colors: { ...DEFAULT_SHIFT_COLORS, ...(loaded.colors || {}) },
+      visibility: { ...DEFAULT_VISIBILITY_PREFS, ...(loaded.visibility || {}) }
+    };
+  });
   const [bannerNote, setBannerNote] = useState<string>("");
 
   useEffect(() => {
@@ -155,6 +169,14 @@ export default function App() {
     }
   };
 
+  const handleUpdateColors = (nextColors: ShiftColorPalette) => {
+    setSettings(prev => ({ ...prev, colors: nextColors }));
+  };
+
+  const handleUpdateVisibility = (nextVis: RosterVisibilityPrefs) => {
+    setSettings(prev => ({ ...prev, visibility: nextVis }));
+  };
+
   return (
     <div className="shell">
       <header className="topbar">
@@ -195,6 +217,10 @@ export default function App() {
         <ShiftsTab
           shifts={shifts}
           profileLabel={settings.profileLabel}
+          colors={settings.colors}
+          visibility={settings.visibility}
+          onUpdateColors={handleUpdateColors}
+          onUpdateVisibility={handleUpdateVisibility}
           onSaveShifts={handleSaveShifts}
           onImportShifts={handleImportShifts}
         />
