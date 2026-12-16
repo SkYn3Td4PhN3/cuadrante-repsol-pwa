@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.1.6 - src/App.tsx
+// Cuadrante Repsol PWA - Version: v0.2.0 - src/App.tsx
 import React, { useEffect, useState } from "react";
 import {
   RepsolAlertRule,
@@ -16,12 +16,12 @@ import {
   MADRID_TZ
 } from "./utils/rosterHelpers";
 
-export const REPSOL_APP_VERSION = "v0.1.6";
+export const REPSOL_APP_VERSION = "v0.2.0";
 
 const STORAGE_KEYS = {
-  SHIFTS: "repsol_pwa_shifts_v016",
-  RULES: "repsol_pwa_rules_v016",
-  SETTINGS: "repsol_pwa_settings_v016"
+  SHIFTS: "repsol_pwa_shifts_v020",
+  RULES: "repsol_pwa_rules_v020",
+  SETTINGS: "repsol_pwa_settings_v020"
 };
 
 const INITIAL_RULES: RepsolAlertRule[] = [
@@ -180,13 +180,16 @@ export default function App() {
   return (
     <div className="shell">
       <header className="topbar">
-        <div>
-          <h1>
-            Cuadrante Repsol <span className="ver-pill">{REPSOL_APP_VERSION}</span>
-          </h1>
-          <p className="sub">
-            Gestión sencilla de turnos, calendario y avisos de Telegram · Sin correo de empresa
-          </p>
+        <div className="topbar-left">
+          <div className="app-icon-box">🗓️</div>
+          <div>
+            <h1>
+              Cuadrante Repsol <span className="ver-pill">{REPSOL_APP_VERSION}</span>
+            </h1>
+            <p className="sub">
+              Calendario mensual · Cambios rápidos · Avisos Telegram · Sin correo de empresa
+            </p>
+          </div>
         </div>
       </header>
 
@@ -196,20 +199,22 @@ export default function App() {
           className={`tab-btn ${activeTab === "shifts" ? "active" : ""}`}
           onClick={() => setActiveTab("shifts")}
         >
-          1. Mis Turnos
+          1. Cuadrante y Cambios
         </button>
         <button
           type="button"
           className={`tab-btn ${activeTab === "alerts" ? "active" : ""}`}
           onClick={() => setActiveTab("alerts")}
         >
-          2. Calendario y Avisos Telegram
+          2. Calendario Único y Avisos Telegram
         </button>
       </nav>
 
       {bannerNote && (
         <div className="card" style={{ padding: "10px 14px", marginBottom: 12 }}>
-          <span style={{ fontSize: "0.84rem", color: "var(--primary)" }}>{bannerNote}</span>
+          <span style={{ fontSize: "0.84rem", color: "var(--accent)", fontWeight: 600 }}>
+            {bannerNote}
+          </span>
         </div>
       )}
 
