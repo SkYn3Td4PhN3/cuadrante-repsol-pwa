@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.1.5 - src/components/ShiftsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.2.0 - src/components/ShiftsTab.tsx
 import React, { useMemo, useState } from "react";
 import {
   RepsolShift,
@@ -17,8 +17,7 @@ import {
   normalizeIsoDate,
   normalizeShiftKind,
   parseCsvOrJsonToShifts,
-  parseIcsToShifts,
-  sortUpcomingFirst
+  parseIcsToShifts
 } from "../utils/rosterHelpers";
 
 interface ShiftsTabProps {
@@ -32,6 +31,8 @@ interface ShiftsTabProps {
   onImportShifts: (imported: RepsolShift[]) => void;
 }
 
+type ViewFilterMode = "all" | "mine" | "morning" | "afternoon";
+
 const SHIFT_KINDS: ShiftKind[] = [
   "Mañana",
   "Tarde",
@@ -41,15 +42,30 @@ const SHIFT_KINDS: ShiftKind[] = [
   "Otro"
 ];
 
+const MONTHS_ES = [
+  "Enero",
+  "Febrero",
+  "Marzo",
+  "Abril",
+  "Mayo",
+  "Junio",
+  "Julio",
+  "Agosto",
+  "Septiembre",
+  "Octubre",
+  "Noviembre",
+  "Diciembre"
+];
+
 const COLOR_SWATCHES = [
-  "#22c55e",
-  "#38bdf8",
-  "#f59e0b",
-  "#a855f7",
-  "#ec4899",
-  "#ef4444",
-  "#14b8a6",
-  "#eab308"
+  "#16a34a",
+  "#2563eb",
+  "#d97706",
+  "#9333ea",
+  "#db2777",
+  "#dc2626",
+  "#0d9488",
+  "#ca8a04"
 ];
 
 export const ShiftsTab: React.FC<ShiftsTabProps> = ({
@@ -62,9 +78,24 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
   onSaveShifts,
   onImportShifts
 }) => {
+  const nowInfo = useMemo(() => getMadridNow(), []);
+  const [initialYear, initialMonth] = useMemo(() => {
+    const firstUpcoming = shifts
+      .filter(s => !isShiftPastInMadrid(s, nowInfo))
+      .sort((a, b) => normalizeIsoDate(a.date).localeCompare(normalizeIsoDate(b.date)))[0];
+    const baseIso = normalizeIsoDate(firstUpcoming?.date || nowInfo.isoDate);
+    const parts = baseIso.split("-");
+    return [Number(parts[0]) || 2026, (Number(parts[1]) || 12) - 1];
+  }, [shifts, nowInfo]);
+
+  const [year, setYear] = useState<number>(initialYear);
+  const [month, setMonth] = useState<number>(initialMonth);
+  const [viewFilter, setViewFilter] = useState<ViewFilterMode>("all");
+  const [showNotesLayer, setShowNotesLayer] = useState<boolean>(true);
+  const [showImportBox, setShowImportBox] = useState<boolean>(false);
+
   const [editingShift, setEditingShift] = useState<RepsolShift | null>(null);
   const [isNewModal, setIsNewModal] = useState<boolean>(false);
-
   const [dateInput, setDateInput] = useState<string>("");
   const [kindInput, setKindInput] = useState<ShiftKind>("Mañana");
   const [shiftUpperInput, setShiftUpperInput] = useState<string>("MAÑANA");
@@ -75,27 +106,95 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
   const [swapTargetId, setSwapTargetId] = useState<string>("");
   const [importStatus, setImportStatus] = useState<string>("");
 
-  const filteredByRole = useMemo(() => {
-    if (visibility.showCoworkers) return shifts;
-    return shifts.filter(s => isOwnShift(s, profileLabel));
-  }, [shifts, visibility.showCoworkers, profileLabel]);
-
-  const { upcoming, past } = useMemo(
-    () => sortUpcomingFirst(filteredByRole),
-    [filteredByRole]
+  const daySummaries = useMemo(
+    () => buildDailySummaryItems(shifts, profileLabel, colors),
+    [shifts, profileLabel, colors]
   );
-  const nextShiftId = upcoming[0]?.id || null;
-  const visibleRows = visibility.hidePast ? upcoming : [...upcoming, ...past];
 
-  const daySummaries = useMemo(() => {
-    const items = buildDailySummaryItems(shifts, profileLabel, colors);
-    const nowInfo = getMadridNow();
-    if (!visibility.hidePast) return items;
-    return items.filter(it => it.date >= nowInfo.isoDate);
-  }, [shifts, profileLabel, colors, visibility.hidePast]);
+  const summaryByDate = useMemo(() => {
+    const map = new Map<string, (typeof daySummaries)[number]>();
+    for (const item of daySummaries) {
+      map.set(item.date, item);
+    }
+    return map;
+  }, [daySummaries]);
+
+  const filteredShifts = useMemo(() => {
+    return shifts.filter(s => {
+      if (visibility.hidePast && isShiftPastInMadrid(s, nowInfo)) {
+        return false;
+      }
+      if (!visibility.showCoworkers && !isOwnShift(s, profileLabel)) {
+        return false;
+      }
+      if (viewFilter === "mine") {
+        return isOwnShift(s, profileLabel);
+      }
+      if (viewFilter === "morning") {
+        return (
+          s.kind === "Mañana" ||
+          String(s.shiftUpper || "").toUpperCase().includes("MAÑANA")
+        );
+      }
+      if (viewFilter === "afternoon") {
+        return (
+          s.kind === "Tarde" ||
+          String(s.shiftUpper || "").toUpperCase().includes("TARDE")
+        );
+      }
+      return true;
+    });
+  }, [shifts, visibility, profileLabel, nowInfo, viewFilter]);
+
+  const shiftsByDate = useMemo(() => {
+    const map = new Map<string, RepsolShift[]>();
+    for (const s of filteredShifts) {
+      const iso = normalizeIsoDate(s.date);
+      if (!iso) continue;
+      const list = map.get(iso) || [];
+      list.push(s);
+      map.set(iso, list);
+    }
+    return map;
+  }, [filteredShifts]);
+
+  const calendarCells = useMemo(() => {
+    const firstDayUtc = new Date(Date.UTC(year, month, 1));
+    const mondayOffset = (firstDayUtc.getUTCDay() + 6) % 7;
+    const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+
+    const cells: Array<{
+      isoDate: string | null;
+      dayNum: number | null;
+      isToday: boolean;
+      isPast: boolean;
+    }> = [];
+
+    for (let i = 0; i < mondayOffset; i++) {
+      cells.push({ isoDate: null, dayNum: null, isToday: false, isPast: false });
+    }
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(
+        2,
+        "0"
+      )}`;
+      cells.push({
+        isoDate: iso,
+        dayNum: d,
+        isToday: iso === nowInfo.isoDate,
+        isPast: iso < nowInfo.isoDate
+      });
+    }
+
+    while (cells.length % 7 !== 0) {
+      cells.push({ isoDate: null, dayNum: null, isToday: false, isPast: false });
+    }
+
+    return cells;
+  }, [year, month, nowInfo]);
 
   const upcomingSwapCandidates = useMemo(() => {
-    const nowInfo = getMadridNow();
     return shifts
       .filter(s => s.id !== editingShift?.id && !isShiftPastInMadrid(s, nowInfo))
       .sort((a, b) => {
@@ -103,7 +202,31 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
         if (dCmp !== 0) return dCmp;
         return String(a.startTime || "").localeCompare(String(b.startTime || ""));
       });
-  }, [shifts, editingShift]);
+  }, [shifts, editingShift, nowInfo]);
+
+  const goPrevMonth = () => {
+    if (month === 0) {
+      setMonth(11);
+      setYear(y => y - 1);
+    } else {
+      setMonth(m => m - 1);
+    }
+  };
+
+  const goNextMonth = () => {
+    if (month === 11) {
+      setMonth(0);
+      setYear(y => y + 1);
+    } else {
+      setMonth(m => m + 1);
+    }
+  };
+
+  const goToday = () => {
+    const parts = nowInfo.isoDate.split("-");
+    setYear(Number(parts[0]) || year);
+    setMonth((Number(parts[1]) || 1) - 1);
+  };
 
   const openEditModal = (shift: RepsolShift) => {
     setIsNewModal(false);
@@ -118,11 +241,10 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
     setSwapTargetId("");
   };
 
-  const openNewModal = () => {
-    const todayIso = getMadridNow().isoDate;
+  const openNewModal = (presetDate?: string) => {
     setIsNewModal(true);
     setEditingShift(null);
-    setDateInput(todayIso);
+    setDateInput(normalizeIsoDate(presetDate || nowInfo.isoDate));
     setKindInput("Mañana");
     setShiftUpperInput("MAÑANA");
     setStartInput("06:00");
@@ -214,114 +336,255 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
   };
 
   const handleDeleteShift = (id: string) => {
-    const filtered = shifts.filter(s => s.id !== id);
-    onSaveShifts(filtered, true);
+    onSaveShifts(
+      shifts.filter(s => s.id !== id),
+      true
+    );
     closeModal();
-  };
-
-  const toggleShiftSelected = (id: string) => {
-    const next = shifts.map(s => (s.id === id ? { ...s, selected: !s.selected } : s));
-    onSaveShifts(next, false);
   };
 
   const handleFileChange = async (ev: React.ChangeEvent<HTMLInputElement>) => {
     const file = ev.target.files?.[0];
     if (!file) return;
-    const content = await file.text();
+    const text = await file.text();
     const ownerDefault = (profileLabel || "REPSOL").toUpperCase();
     const parsed = file.name.toLowerCase().endsWith(".ics")
-      ? parseIcsToShifts(content, ownerDefault)
-      : parseCsvOrJsonToShifts(content, file.name, ownerDefault);
+      ? parseIcsToShifts(text, ownerDefault)
+      : parseCsvOrJsonToShifts(text, file.name, ownerDefault);
 
     if (parsed.length === 0) {
-      setImportStatus("No se encontraron turnos válidos en el archivo seleccionado.");
+      setImportStatus("No se encontraron turnos válidos en el archivo.");
       return;
     }
-
     onImportShifts(parsed);
     setImportStatus(`Cargados ${parsed.length} turnos desde ${file.name}.`);
     ev.target.value = "";
   };
 
-  const renderColorRow = (
-    label: string,
-    keyName: keyof ShiftColorPalette
-  ) => (
-    <div
-      style={{
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        gap: 8,
-        padding: "8px 10px",
-        borderRadius: 10,
-        border: "1px solid var(--border)",
-        background: "var(--bg)"
-      }}
-    >
-      <span style={{ fontSize: "0.84rem", fontWeight: 600 }}>
-        <span
-          style={{
-            display: "inline-block",
-            width: 11,
-            height: 11,
-            borderRadius: "50%",
-            backgroundColor: colors[keyName],
-            marginRight: 8
-          }}
-        />
-        {label}
-      </span>
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+  const renderColorPicker = (label: string, keyName: keyof ShiftColorPalette) => (
+    <div className="legend-chip">
+      <span
+        className="dot-sm"
+        style={{ backgroundColor: colors[keyName] }}
+      />
+      <span>{label}</span>
+      <span style={{ display: "inline-flex", gap: 4, marginLeft: 4 }}>
         {COLOR_SWATCHES.map(hex => (
           <button
             key={hex}
             type="button"
-            aria-label={`${label} color ${hex}`}
+            aria-label={`${label} ${hex}`}
             onClick={() => onUpdateColors({ ...colors, [keyName]: hex })}
             style={{
-              width: 22,
-              height: 22,
+              width: 15,
+              height: 15,
               borderRadius: "50%",
               backgroundColor: hex,
               border:
                 colors[keyName].toLowerCase() === hex.toLowerCase()
-                  ? "2px solid #ffffff"
-                  : "1px solid rgba(255,255,255,0.25)",
+                  ? "2px solid #0f172a"
+                  : "1px solid rgba(15,23,42,0.2)",
               cursor: "pointer",
               padding: 0
             }}
           />
         ))}
-      </div>
+      </span>
     </div>
   );
 
   return (
     <div>
       <div className="card">
-        <h2>Vista del Cuadrante, Filtros y Colores</h2>
-        <p className="card-desc">
-          Elige qué elementos quieres ver en pantalla en cada momento y asigna un color
-          rápido para distinguir <strong>TURNO MAÑANA</strong>, <strong>TURNO TARDE</strong>,{" "}
-          <strong>TURNO PARTIDO</strong> y turnos de compañeras.
-        </p>
+        <div className="month-bar">
+          <div className="month-nav">
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={goPrevMonth}
+              aria-label="Mes anterior"
+            >
+              &lt;
+            </button>
+            <div className="month-selects">
+              <select
+                value={month}
+                onChange={e => setMonth(Number(e.target.value))}
+                aria-label="Mes"
+              >
+                {MONTHS_ES.map((mName, idx) => (
+                  <option key={mName} value={idx}>
+                    {mName}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={year}
+                onChange={e => setYear(Number(e.target.value))}
+                aria-label="Año"
+              >
+                {[2026, 2027, 2028].map(yr => (
+                  <option key={yr} value={yr}>
+                    {yr}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={goNextMonth}
+              aria-label="Mes siguiente"
+            >
+              &gt;
+            </button>
+            <button type="button" className="btn btn-sm" onClick={goToday}>
+              Hoy
+            </button>
+          </div>
 
-        <div className="actions" style={{ marginTop: 4 }}>
+          <div className="actions" style={{ marginTop: 0 }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => openNewModal()}
+            >
+              + Nuevo turno
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setShowImportBox(prev => !prev)}
+            >
+              Importar .ics / Excel
+            </button>
+          </div>
+        </div>
+
+        <div className="cal-weekdays">
+          <div>L</div>
+          <div>M</div>
+          <div>X</div>
+          <div>J</div>
+          <div>V</div>
+          <div>S</div>
+          <div>D</div>
+        </div>
+
+        <div className="cal-month-grid">
+          {calendarCells.map((cell, idx) => {
+            if (!cell.isoDate || cell.dayNum === null) {
+              return <div key={`empty-${idx}`} className="cal-day-cell empty-cell" />;
+            }
+
+            const dayShifts = shiftsByDate.get(cell.isoDate) || [];
+            const dayBadge = visibility.showDaySummary
+              ? summaryByDate.get(cell.isoDate)
+              : undefined;
+
+            return (
+              <div
+                key={cell.isoDate}
+                className={`cal-day-cell ${cell.isToday ? "today-cell" : ""} ${
+                  cell.isPast ? "past-cell" : ""
+                }`.trim()}
+              >
+                <div className="cal-day-top">
+                  <span className="cal-day-num">
+                    {String(cell.dayNum).padStart(2, "0")}
+                  </span>
+                  {cell.isToday && <span className="today-tag">HOY</span>}
+                </div>
+
+                {dayBadge && (
+                  <div
+                    className="day-badge-pill"
+                    style={{ backgroundColor: dayBadge.color }}
+                    title={`${dayBadge.badgeType}: ${dayBadge.detail}`}
+                  >
+                    {dayBadge.badgeType}
+                  </div>
+                )}
+
+                {dayShifts.map(sh => {
+                  const chipColor = getShiftColorHex(sh, profileLabel, colors);
+                  return (
+                    <div
+                      key={sh.id}
+                      className="shift-chip"
+                      style={{ borderLeft: `3px solid ${chipColor}` }}
+                    >
+                      <div className="shift-chip-row">
+                        <span
+                          className="dot-sm"
+                          style={{ backgroundColor: chipColor }}
+                        />
+                        <span>
+                          {(sh.shiftUpper || sh.kind).toUpperCase()} · {sh.startTime}
+                        </span>
+                      </div>
+                      <span style={{ color: "var(--muted)", fontSize: "0.7rem" }}>
+                        {sh.ownerLabel}
+                      </span>
+                      {showNotesLayer && sh.notes && (
+                        <span style={{ color: "#334155", fontSize: "0.68rem" }}>
+                          {sh.notes}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        className="swap-link-btn"
+                        onClick={() => openEditModal(sh)}
+                      >
+                        ⇄ Editar / Cambio
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="card">
+        <h3>Filtrar vista</h3>
+        <div className="segmented-bar" style={{ marginBottom: 12 }}>
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() =>
-              onUpdateVisibility({ ...visibility, hidePast: !visibility.hidePast })
-            }
+            className={`seg-btn ${viewFilter === "all" ? "active" : ""}`}
+            onClick={() => setViewFilter("all")}
           >
-            {visibility.hidePast
-              ? `Mostrar pasados (${past.length})`
-              : "Ocultar pasados"}
+            Todos
           </button>
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
+            className={`seg-btn ${viewFilter === "mine" ? "active" : ""}`}
+            onClick={() => setViewFilter("mine")}
+          >
+            Mis turnos
+          </button>
+          <button
+            type="button"
+            className={`seg-btn ${viewFilter === "morning" ? "active" : ""}`}
+            onClick={() => setViewFilter("morning")}
+          >
+            Mañana
+          </button>
+          <button
+            type="button"
+            className={`seg-btn ${viewFilter === "afternoon" ? "active" : ""}`}
+            onClick={() => setViewFilter("afternoon")}
+          >
+            Tarde
+          </button>
+        </div>
+
+        <h3>Capas visibles</h3>
+        <div className="layer-pills" style={{ marginBottom: 14 }}>
+          <button
+            type="button"
+            className={`layer-btn ${visibility.showDaySummary ? "is-on" : ""}`}
             onClick={() =>
               onUpdateVisibility({
                 ...visibility,
@@ -330,12 +593,12 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
             }
           >
             {visibility.showDaySummary
-              ? "Ocultar resumen día (MAÑANA / TARDE / PARTIDO)"
-              : "Mostrar resumen día (MAÑANA / TARDE / PARTIDO)"}
+              ? "◉ Resumen día (MAÑANA / TARDE / PARTIDO)"
+              : "○ Resumen día oculto"}
           </button>
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
+            className={`layer-btn ${visibility.showCoworkers ? "is-on" : ""}`}
             onClick={() =>
               onUpdateVisibility({
                 ...visibility,
@@ -343,169 +606,49 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
               })
             }
           >
-            {visibility.showCoworkers
-              ? "Ocultar turnos compañeras"
-              : "Mostrar turnos compañeras"}
+            {visibility.showCoworkers ? "◉ Cambios / Equipo" : "○ Cambios ocultos"}
+          </button>
+          <button
+            type="button"
+            className={`layer-btn ${!visibility.hidePast ? "is-on" : ""}`}
+            onClick={() =>
+              onUpdateVisibility({
+                ...visibility,
+                hidePast: !visibility.hidePast
+              })
+            }
+          >
+            {visibility.hidePast ? "○ Pasados ocultos" : "◉ Pasados visibles"}
+          </button>
+          <button
+            type="button"
+            className={`layer-btn ${showNotesLayer ? "is-on" : ""}`}
+            onClick={() => setShowNotesLayer(prev => !prev)}
+          >
+            {showNotesLayer ? "◉ Notas" : "○ Notas ocultas"}
           </button>
         </div>
 
-        <div className="grid-form" style={{ marginTop: 12 }}>
-          {renderColorRow("TURNO MAÑANA", "morning")}
-          {renderColorRow("TURNO TARDE", "afternoon")}
-          {renderColorRow("TURNO PARTIDO", "party")}
-          {renderColorRow("Compañeras / Cambio", "coworker")}
+        <h3>Colores y leyenda rápida</h3>
+        <div className="legend-strip">
+          {renderColorPicker("TURNO MAÑANA", "morning")}
+          {renderColorPicker("TURNO TARDE", "afternoon")}
+          {renderColorPicker("TURNO PARTIDO", "party")}
+          {renderColorPicker("Compañeras / Cambio", "coworker")}
         </div>
       </div>
 
-      {visibility.showDaySummary && (
+      {showImportBox && (
         <div className="card">
-          <h3>Resumen del Día (TURNO MAÑANA · TURNO TARDE · TURNO PARTIDO)</h3>
+          <h3>Importar cuadrante desde .ics, CSV o JSON</h3>
           <p className="card-desc">
-            Identificación rápida de los días que le corresponden según los turnos activos.
+            Carga un archivo <code>.ics</code> o un <code>.csv</code> / <code>.json</code>{" "}
+            para rellenar o actualizar el calendario sin tocar código.
           </p>
-          {daySummaries.length === 0 ? (
-            <p className="note">No hay días con turnos activos para mostrar.</p>
-          ) : (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              {daySummaries.map(item => (
-                <div
-                  key={item.date}
-                  style={{
-                    padding: "8px 12px",
-                    borderRadius: 10,
-                    border: `1px solid ${item.color}`,
-                    background: "var(--bg)",
-                    fontSize: "0.82rem"
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <span
-                      style={{
-                        width: 10,
-                        height: 10,
-                        borderRadius: "50%",
-                        backgroundColor: item.color,
-                        display: "inline-block"
-                      }}
-                    />
-                    <strong>{item.badgeType}</strong>
-                    <span style={{ color: "var(--muted)" }}>
-                      · {item.dayName} {item.dateEs}
-                    </span>
-                  </div>
-                  <div className="note" style={{ marginTop: 4 }}>
-                    {item.detail}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          <input type="file" accept=".ics,.csv,.json" onChange={handleFileChange} />
+          {importStatus && <p className="note">{importStatus}</p>}
         </div>
       )}
-
-      <div className="card">
-        <h2>Cuadrante Principal</h2>
-        <p className="card-desc">
-          Consulta los turnos, edítalos o haz un cambio con un turno próximo. Cada fila
-          muestra su color configurado para una lectura rápida.
-        </p>
-
-        <div className="actions">
-          <button type="button" className="btn btn-primary btn-sm" onClick={openNewModal}>
-            + Nuevo turno
-          </button>
-        </div>
-
-        <div className="table-wrap" style={{ marginTop: 12 }}>
-          <table>
-            <thead>
-              <tr>
-                <th>Aviso</th>
-                <th>Fecha</th>
-                <th>Día</th>
-                <th>Turno</th>
-                <th>Horario</th>
-                <th>Asignado</th>
-                <th>Acción</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleRows.length === 0 ? (
-                <tr>
-                  <td colSpan={7}>
-                    No hay turnos visibles con el filtro actual. Pulsa{" "}
-                    <strong>+ Nuevo turno</strong> o carga un archivo <code>.ics</code>,{" "}
-                    <code>.csv</code> o <code>.json</code>.
-                  </td>
-                </tr>
-              ) : (
-                visibleRows.map(s => {
-                  const isPast = past.some(p => p.id === s.id);
-                  const isNext = s.id === nextShiftId;
-                  const rowColor = getShiftColorHex(s, profileLabel, colors);
-                  const rowClass = `${isPast ? "past-row" : ""} ${isNext ? "next-row" : ""}`.trim();
-                  return (
-                    <tr
-                      key={s.id}
-                      className={rowClass}
-                      style={{ boxShadow: `inset 4px 0 0 ${rowColor}` }}
-                    >
-                      <td>
-                        <input
-                          type="checkbox"
-                          checked={s.selected !== false}
-                          onChange={() => toggleShiftSelected(s.id)}
-                        />
-                      </td>
-                      <td>
-                        {s.dateEs || formatDateEs(s.date)}
-                        {isNext && <span className="badge-next">Siguiente</span>}
-                      </td>
-                      <td>{s.dayName || getWeekdayNameEs(s.date)}</td>
-                      <td>
-                        <span
-                          style={{
-                            display: "inline-block",
-                            width: 9,
-                            height: 9,
-                            borderRadius: "50%",
-                            backgroundColor: rowColor,
-                            marginRight: 6
-                          }}
-                        />
-                        <strong>{(s.shiftUpper || s.kind).toUpperCase()}</strong>
-                      </td>
-                      <td>
-                        {s.startTime} - {s.endTime}
-                      </td>
-                      <td>{s.ownerLabel || profileLabel || "REPSOL"}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => openEditModal(s)}
-                        >
-                          Editar / Cambio
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div className="card">
-        <h3>Cargar desde Archivo (.ics, CSV o JSON)</h3>
-        <p className="card-desc">
-          Importa turnos desde un archivo <code>.ics</code> o desde un <code>.csv</code> /{" "}
-          <code>.json</code> de Excel sin tocar código.
-        </p>
-        <input type="file" accept=".ics,.csv,.json" onChange={handleFileChange} />
-        {importStatus && <p className="note">{importStatus}</p>}
-      </div>
 
       {(editingShift || isNewModal) && (
         <div className="modal-bg">
@@ -578,13 +721,13 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
             </div>
 
             <div className="field" style={{ marginTop: 10 }}>
-              <label htmlFor="repsolModalNotes">Observaciones</label>
+              <label htmlFor="repsolModalNotes">Observaciones / Motivo</label>
               <input
                 id="repsolModalNotes"
                 type="text"
                 value={notesInput}
                 onChange={e => setNotesInput(e.target.value)}
-                placeholder="Motivo del cambio o nota..."
+                placeholder="Ej: Cambio con compañera..."
               />
             </div>
 
@@ -611,7 +754,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
             )}
 
             <div className="actions" style={{ justifyContent: "flex-end" }}>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={closeModal}>
+              <button type="button" className="btn btn-sm" onClick={closeModal}>
                 Cancelar
               </button>
               {!isNewModal && editingShift && (
@@ -623,7 +766,11 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                   Eliminar
                 </button>
               )}
-              <button type="button" className="btn btn-primary btn-sm" onClick={handleSaveModal}>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={handleSaveModal}
+              >
                 Guardar y actualizar
               </button>
             </div>
