@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.1.5 - src/components/CalendarAlertsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.1.6 - src/components/CalendarAlertsTab.tsx
 import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertChatTarget,
@@ -31,6 +31,10 @@ interface CalendarAlertsTabProps {
 
 const DEFAULT_TEMPLATE =
   "🗓️ <b>Recordatorio de turno</b>\n• <b>Cuándo:</b> {cuando} {fecha_detalle}\n• <b>Turno:</b> {turno}\n• <b>Horario:</b> {inicio} - {fin}";
+
+function replaceTokenAll(source: string, token: string, value: string): string {
+  return source.split(token).join(value);
+}
 
 export const CalendarAlertsTab: React.FC<CalendarAlertsTabProps> = ({
   shifts,
@@ -261,13 +265,14 @@ export const CalendarAlertsTab: React.FC<CalendarAlertsTabProps> = ({
     const startVal = sample?.startTime || "14:00";
     const endVal = sample?.endTime || "22:00";
 
-    return (template || DEFAULT_TEMPLATE)
-      .replaceAll("{cuando}", whenText)
-      .replaceAll("{fecha_detalle}", dateDetail)
-      .replaceAll("{turno}", shiftUpper)
-      .replaceAll("{inicio}", startVal)
-      .replaceAll("{fin}", endVal)
-      .replaceAll("{fecha}", sample?.dateEs || "17/12/2026");
+    let output = template || DEFAULT_TEMPLATE;
+    output = replaceTokenAll(output, "{cuando}", whenText);
+    output = replaceTokenAll(output, "{fecha_detalle}", dateDetail);
+    output = replaceTokenAll(output, "{turno}", shiftUpper);
+    output = replaceTokenAll(output, "{inicio}", startVal);
+    output = replaceTokenAll(output, "{fin}", endVal);
+    output = replaceTokenAll(output, "{fecha}", sample?.dateEs || "17/12/2026");
+    return output;
   }, [template, ruleKind, daysBefore, activeShifts, shifts]);
 
   return (
