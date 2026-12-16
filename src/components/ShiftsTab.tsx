@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.2.0 - src/components/ShiftsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.2.2 - src/components/ShiftsTab.tsx
 import React, { useMemo, useState } from "react";
 import {
   RepsolShift,
@@ -25,10 +25,10 @@ interface ShiftsTabProps {
   profileLabel: string;
   colors: ShiftColorPalette;
   visibility: RosterVisibilityPrefs;
-  onUpdateColors: (nextColors: ShiftColorPalette) => void;
   onUpdateVisibility: (nextVis: RosterVisibilityPrefs) => void;
   onSaveShifts: (nextShifts: RepsolShift[], shouldSyncCloud: boolean) => void;
   onImportShifts: (imported: RepsolShift[]) => void;
+  onLoadSampleData: () => void;
 }
 
 type ViewFilterMode = "all" | "mine" | "morning" | "afternoon";
@@ -57,26 +57,15 @@ const MONTHS_ES = [
   "Diciembre"
 ];
 
-const COLOR_SWATCHES = [
-  "#16a34a",
-  "#2563eb",
-  "#d97706",
-  "#9333ea",
-  "#db2777",
-  "#dc2626",
-  "#0d9488",
-  "#ca8a04"
-];
-
 export const ShiftsTab: React.FC<ShiftsTabProps> = ({
   shifts,
   profileLabel,
   colors,
   visibility,
-  onUpdateColors,
   onUpdateVisibility,
   onSaveShifts,
-  onImportShifts
+  onImportShifts,
+  onLoadSampleData
 }) => {
   const nowInfo = useMemo(() => getMadridNow(), []);
   const [initialYear, initialMonth] = useMemo(() => {
@@ -91,14 +80,13 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
   const [year, setYear] = useState<number>(initialYear);
   const [month, setMonth] = useState<number>(initialMonth);
   const [viewFilter, setViewFilter] = useState<ViewFilterMode>("all");
-  const [showNotesLayer, setShowNotesLayer] = useState<boolean>(true);
   const [showImportBox, setShowImportBox] = useState<boolean>(false);
 
   const [editingShift, setEditingShift] = useState<RepsolShift | null>(null);
   const [isNewModal, setIsNewModal] = useState<boolean>(false);
   const [dateInput, setDateInput] = useState<string>("");
   const [kindInput, setKindInput] = useState<ShiftKind>("Mañana");
-  const [shiftUpperInput, setShiftUpperInput] = useState<string>("MAÑANA");
+  const [shiftUpperInput, setShiftUpperInput] = useState<string>("TURNO MAÑANA");
   const [startInput, setStartInput] = useState<string>("06:00");
   const [endInput, setEndInput] = useState<string>("14:00");
   const [ownerInput, setOwnerInput] = useState<string>("REPSOL");
@@ -145,6 +133,16 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
       return true;
     });
   }, [shifts, visibility, profileLabel, nowInfo, viewFilter]);
+
+  const upcomingShiftsList = useMemo(() => {
+    return shifts
+      .filter(s => !isShiftPastInMadrid(s, nowInfo))
+      .sort((a, b) => {
+        const dCmp = normalizeIsoDate(a.date).localeCompare(normalizeIsoDate(b.date));
+        if (dCmp !== 0) return dCmp;
+        return String(a.startTime || "").localeCompare(String(b.startTime || ""));
+      });
+  }, [shifts, nowInfo]);
 
   const shiftsByDate = useMemo(() => {
     const map = new Map<string, RepsolShift[]>();
@@ -195,14 +193,8 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
   }, [year, month, nowInfo]);
 
   const upcomingSwapCandidates = useMemo(() => {
-    return shifts
-      .filter(s => s.id !== editingShift?.id && !isShiftPastInMadrid(s, nowInfo))
-      .sort((a, b) => {
-        const dCmp = normalizeIsoDate(a.date).localeCompare(normalizeIsoDate(b.date));
-        if (dCmp !== 0) return dCmp;
-        return String(a.startTime || "").localeCompare(String(b.startTime || ""));
-      });
-  }, [shifts, editingShift, nowInfo]);
+    return upcomingShiftsList.filter(s => s.id !== editingShift?.id);
+  }, [upcomingShiftsList, editingShift]);
 
   const goPrevMonth = () => {
     if (month === 0) {
@@ -228,7 +220,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
     setMonth((Number(parts[1]) || 1) - 1);
   };
 
-  const openEditModal = (shift: RepsolShift) => {
+  const openEditModal = (shift: RepsolShift, focusSwap: boolean = false) => {
     setIsNewModal(false);
     setEditingShift(shift);
     setDateInput(normalizeIsoDate(shift.date));
@@ -238,7 +230,12 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
     setEndInput(shift.endTime || "14:00");
     setOwnerInput((shift.ownerLabel || profileLabel || "REPSOL").toUpperCase());
     setNotesInput(shift.notes || "");
-    setSwapTargetId("");
+    if (focusSwap) {
+      const firstCand = upcomingShiftsList.find(c => c.id !== shift.id);
+      setSwapTargetId(firstCand ? firstCand.id : "");
+    } else {
+      setSwapTargetId("");
+    }
   };
 
   const openNewModal = (presetDate?: string) => {
@@ -246,7 +243,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
     setEditingShift(null);
     setDateInput(normalizeIsoDate(presetDate || nowInfo.isoDate));
     setKindInput("Mañana");
-    setShiftUpperInput("MAÑANA");
+    setShiftUpperInput("TURNO MAÑANA");
     setStartInput("06:00");
     setEndInput("14:00");
     setOwnerInput((profileLabel || "REPSOL").toUpperCase());
@@ -361,38 +358,6 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
     ev.target.value = "";
   };
 
-  const renderColorPicker = (label: string, keyName: keyof ShiftColorPalette) => (
-    <div className="legend-chip">
-      <span
-        className="dot-sm"
-        style={{ backgroundColor: colors[keyName] }}
-      />
-      <span>{label}</span>
-      <span style={{ display: "inline-flex", gap: 4, marginLeft: 4 }}>
-        {COLOR_SWATCHES.map(hex => (
-          <button
-            key={hex}
-            type="button"
-            aria-label={`${label} ${hex}`}
-            onClick={() => onUpdateColors({ ...colors, [keyName]: hex })}
-            style={{
-              width: 15,
-              height: 15,
-              borderRadius: "50%",
-              backgroundColor: hex,
-              border:
-                colors[keyName].toLowerCase() === hex.toLowerCase()
-                  ? "2px solid #0f172a"
-                  : "1px solid rgba(15,23,42,0.2)",
-              cursor: "pointer",
-              padding: 0
-            }}
-          />
-        ))}
-      </span>
-    </div>
-  );
-
   return (
     <div>
       <div className="card">
@@ -451,12 +416,28 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
             >
               + Nuevo turno
             </button>
+            {upcomingShiftsList.length >= 2 && (
+              <button
+                type="button"
+                className="btn btn-accent btn-sm"
+                onClick={() => openEditModal(upcomingShiftsList[0], true)}
+              >
+                ⇄ Hacer cambio próximo
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-sm"
               onClick={() => setShowImportBox(prev => !prev)}
             >
               Importar .ics / Excel
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={onLoadSampleData}
+            >
+              Cargar datos de prueba
             </button>
           </div>
         </div>
@@ -526,7 +507,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                       <span style={{ color: "var(--muted)", fontSize: "0.7rem" }}>
                         {sh.ownerLabel}
                       </span>
-                      {showNotesLayer && sh.notes && (
+                      {visibility.showNotes && sh.notes && (
                         <span style={{ color: "#334155", fontSize: "0.68rem" }}>
                           {sh.notes}
                         </span>
@@ -534,9 +515,9 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                       <button
                         type="button"
                         className="swap-link-btn"
-                        onClick={() => openEditModal(sh)}
+                        onClick={() => openEditModal(sh, true)}
                       >
-                        ⇄ Editar / Cambio
+                        ⇄ Cambiar / Editar
                       </button>
                     </div>
                   );
@@ -581,7 +562,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
         </div>
 
         <h3>Capas visibles</h3>
-        <div className="layer-pills" style={{ marginBottom: 14 }}>
+        <div className="layer-pills" style={{ marginBottom: 12 }}>
           <button
             type="button"
             className={`layer-btn ${visibility.showDaySummary ? "is-on" : ""}`}
@@ -622,19 +603,35 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
           </button>
           <button
             type="button"
-            className={`layer-btn ${showNotesLayer ? "is-on" : ""}`}
-            onClick={() => setShowNotesLayer(prev => !prev)}
+            className={`layer-btn ${visibility.showNotes ? "is-on" : ""}`}
+            onClick={() =>
+              onUpdateVisibility({
+                ...visibility,
+                showNotes: !visibility.showNotes
+              })
+            }
           >
-            {showNotesLayer ? "◉ Notas" : "○ Notas ocultas"}
+            {visibility.showNotes ? "◉ Notas" : "○ Notas ocultas"}
           </button>
         </div>
 
-        <h3>Colores y leyenda rápida</h3>
         <div className="legend-strip">
-          {renderColorPicker("TURNO MAÑANA", "morning")}
-          {renderColorPicker("TURNO TARDE", "afternoon")}
-          {renderColorPicker("TURNO PARTIDO", "party")}
-          {renderColorPicker("Compañeras / Cambio", "coworker")}
+          <span className="legend-chip">
+            <span className="dot-sm" style={{ backgroundColor: colors.morning }} />
+            TURNO MAÑANA
+          </span>
+          <span className="legend-chip">
+            <span className="dot-sm" style={{ backgroundColor: colors.afternoon }} />
+            TURNO TARDE
+          </span>
+          <span className="legend-chip">
+            <span className="dot-sm" style={{ backgroundColor: colors.party }} />
+            TURNO PARTIDO
+          </span>
+          <span className="legend-chip">
+            <span className="dot-sm" style={{ backgroundColor: colors.coworker }} />
+            Compañeras / Cambio
+          </span>
         </div>
       </div>
 
@@ -643,7 +640,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
           <h3>Importar cuadrante desde .ics, CSV o JSON</h3>
           <p className="card-desc">
             Carga un archivo <code>.ics</code> o un <code>.csv</code> / <code>.json</code>{" "}
-            para rellenar o actualizar el calendario sin tocar código.
+            para rellenar o actualizar el calendario.
           </p>
           <input type="file" accept=".ics,.csv,.json" onChange={handleFileChange} />
           {importStatus && <p className="note">{importStatus}</p>}
@@ -653,7 +650,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
       {(editingShift || isNewModal) && (
         <div className="modal-bg">
           <div className="modal-box">
-            <h3>{isNewModal ? "Nuevo turno" : "Editar turno o hacer cambio"}</h3>
+            <h3>{isNewModal ? "Nuevo turno" : "Cambio o edición de turno"}</h3>
             <div className="grid-form">
               <div className="field">
                 <label htmlFor="repsolModalDate">Fecha</label>
@@ -672,7 +669,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                   onChange={e => {
                     const nextKind = e.target.value as ShiftKind;
                     setKindInput(nextKind);
-                    setShiftUpperInput(nextKind.toUpperCase());
+                    setShiftUpperInput(`TURNO ${nextKind.toUpperCase()}`);
                   }}
                 >
                   {SHIFT_KINDS.map(k => (
@@ -721,27 +718,27 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
             </div>
 
             <div className="field" style={{ marginTop: 10 }}>
-              <label htmlFor="repsolModalNotes">Observaciones / Motivo</label>
+              <label htmlFor="repsolModalNotes">Observaciones / Motivo del cambio</label>
               <input
                 id="repsolModalNotes"
                 type="text"
                 value={notesInput}
                 onChange={e => setNotesInput(e.target.value)}
-                placeholder="Ej: Cambio con compañera..."
+                placeholder="Ej: Cambio de turno..."
               />
             </div>
 
             {!isNewModal && editingShift && (
               <div className="field" style={{ marginTop: 10 }}>
                 <label htmlFor="repsolSwapSelect">
-                  Intercambiar con un turno próximo (opcional)
+                  Intercambiar con turno próximo (solo próximos)
                 </label>
                 <select
                   id="repsolSwapSelect"
                   value={swapTargetId}
                   onChange={e => setSwapTargetId(e.target.value)}
                 >
-                  <option value="">-- Solo guardar cambios de este turno --</option>
+                  <option value="">-- Sin intercambio (solo guardar edición) --</option>
                   {upcomingSwapCandidates.map(cand => (
                     <option key={cand.id} value={cand.id}>
                       {cand.dateEs || formatDateEs(cand.date)} ({cand.dayName}) ·{" "}

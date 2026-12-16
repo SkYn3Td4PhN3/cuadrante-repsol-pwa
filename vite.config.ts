@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.1.2 - vite.config.ts
+// Cuadrante Repsol PWA - Version: v0.2.2 - vite.config.ts
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 

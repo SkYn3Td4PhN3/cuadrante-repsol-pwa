@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.1.3 - src/main.tsx
+// Cuadrante Repsol PWA - Version: v0.2.2 - src/main.tsx
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";

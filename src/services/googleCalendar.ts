@@ -1,6 +1,6 @@
-// Cuadrante Repsol PWA - Version: v0.1.2 - src/services/googleCalendar.ts
+// Cuadrante Repsol PWA - Version: v0.2.2 - src/services/googleCalendar.ts
 import { RepsolShift } from "../types/roster";
-import { MADRID_TZ, normalizeIsoDate } from "../utils/rosterHelpers";
+import { addDaysIso, MADRID_TZ, normalizeIsoDate } from "../utils/rosterHelpers";
 
 export interface GoogleCalEntry {
   id: string;
@@ -24,26 +24,16 @@ declare global {
   }
 }
 
-function addOneDay(isoDate: string): string {
-  const norm = normalizeIsoDate(isoDate);
-  const match = norm.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return norm;
-  const dt = new Date(
-    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + 1)
-  );
-  return dt.toISOString().slice(0, 10);
-}
-
 export function requestGoogleCalendarToken(clientId: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const trimmedId = String(clientId || "").trim();
     if (!trimmedId) {
-      reject(new Error("Introduce un Google OAuth Client ID válido."));
+      reject(new Error("Introduce un Google OAuth Client ID en Ajustes."));
       return;
     }
     const oauth2 = window.google?.accounts?.oauth2;
     if (!oauth2) {
-      reject(new Error("No se cargó Google Identity Services. Revisa la conexión."));
+      reject(new Error("No se cargó Google Identity Services."));
       return;
     }
 
@@ -148,10 +138,6 @@ async function collectExistingSignatures(
   return sigs;
 }
 
-/**
- * Añade únicamente eventos nuevos sin borrar ni modificar eventos previos
- * creados anteriormente en el calendario de Google.
- */
 export async function pushShiftsAdditiveToGoogle(
   accessToken: string,
   calendarId: string,
@@ -210,54 +196,37 @@ export async function pushShiftsAdditiveToGoogle(
   return { added, skipped };
 }
 
-export async function pushAllDayDatesAdditiveToGoogle(
+export async function pushDayBadgeAdditiveToGoogle(
   accessToken: string,
   calendarId: string,
-  title: string,
-  datesIso: string[],
-  description: string
-): Promise<{ added: number; skipped: number }> {
+  dateIso: string,
+  badgeTitle: string,
+  detail: string
+): Promise<boolean> {
+  const iso = normalizeIsoDate(dateIso);
+  if (!iso) return false;
   const existing = await collectExistingSignatures(accessToken, calendarId);
-  let added = 0;
-  let skipped = 0;
+  const sig = `${badgeTitle.trim().toLowerCase()}__${iso}`;
+  if (existing.has(sig)) return false;
 
-  for (const rawIso of datesIso) {
-    const iso = normalizeIsoDate(rawIso);
-    if (!iso) continue;
-    const signature = `${title.trim().toLowerCase()}__${iso}`;
-    if (existing.has(signature)) {
-      skipped += 1;
-      continue;
+  const res = await fetch(
+    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
+      calendarId
+    )}/events`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        summary: badgeTitle,
+        description: detail,
+        transparency: "transparent",
+        start: { date: iso },
+        end: { date: addDaysIso(iso, 1) }
+      })
     }
-
-    const res = await fetch(
-      `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
-        calendarId
-      )}/events`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          summary: title,
-          description,
-          transparency: "transparent",
-          start: { date: iso },
-          end: { date: addOneDay(iso) }
-        })
-      }
-    );
-
-    if (!res.ok) {
-      const errJson = await res.json().catch(() => ({}));
-      throw new Error(errJson.error?.message || "Error al crear evento de día completo.");
-    }
-
-    existing.add(signature);
-    added += 1;
-  }
-
-  return { added, skipped };
+  );
+  return res.ok;
 }

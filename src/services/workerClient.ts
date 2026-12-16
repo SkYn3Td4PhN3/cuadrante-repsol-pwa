@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.1.2 - src/services/workerClient.ts
+// Cuadrante Repsol PWA - Version: v0.2.2 - src/services/workerClient.ts
 import {
   RepsolAlertRule,
   RepsolCloudPayload,
@@ -43,44 +43,6 @@ export async function verifyWorkerSecret(
   }
 }
 
-export async function fetchCloudRosterConfig(
-  workerUrl: string,
-  apiSecret: string
-): Promise<{
-  ok: boolean;
-  config?: {
-    chatId?: string;
-    chatId2?: string;
-    workerName?: string;
-    googleClientId?: string;
-    rules?: RepsolAlertRule[];
-    shifts?: Array<Record<string, unknown>>;
-    updatedAt?: string;
-  };
-  error?: string;
-}> {
-  const endpoint = cleanWorkerEndpoint(workerUrl);
-  if (!endpoint) {
-    return { ok: false, error: "Falta la URL del Worker." };
-  }
-  try {
-    const res = await fetch(`${endpoint}/api/config`, {
-      method: "GET",
-      headers: apiSecret ? { Authorization: `Bearer ${apiSecret.trim()}` } : {}
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      return { ok: false, error: data.error || `Error HTTP ${res.status}` };
-    }
-    return { ok: true, config: data.config || null };
-  } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : "No se pudo consultar la nube."
-    };
-  }
-}
-
 export async function syncRosterToWorker(
   settings: RepsolSettings,
   shifts: RepsolShift[],
@@ -93,10 +55,10 @@ export async function syncRosterToWorker(
   const chatIds = Array.from(new Set([chat1, chat2].filter(Boolean)));
 
   if (!endpoint) {
-    return { ok: false, message: "Indica primero la URL del Worker." };
+    return { ok: false, message: "Indica primero la URL del Worker en Ajustes." };
   }
   if (chatIds.length === 0) {
-    return { ok: false, message: "Indica al menos un Chat ID de Telegram." };
+    return { ok: false, message: "Indica al menos un Chat ID de Telegram en Ajustes." };
   }
 
   const activeShifts = shifts.filter(s => s.selected !== false);

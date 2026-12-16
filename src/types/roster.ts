@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.1.5 - src/types/roster.ts
+// Cuadrante Repsol PWA - Version: v0.2.2 - src/types/roster.ts
 export type ShiftKind = "Mañana" | "Tarde" | "Noche" | "Partido" | "Libre" | "Otro";
 
 export type DayBadgeType = "TURNO MAÑANA" | "TURNO TARDE" | "TURNO PARTIDO";
@@ -14,6 +14,7 @@ export interface RosterVisibilityPrefs {
   hidePast: boolean;
   showCoworkers: boolean;
   showDaySummary: boolean;
+  showNotes: boolean;
 }
 
 export interface RepsolShift {

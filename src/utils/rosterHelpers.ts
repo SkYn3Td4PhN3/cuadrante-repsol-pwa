@@ -500,7 +500,7 @@ export function parseIcsToShifts(icsText: string, defaultOwner: string = "TURNO"
 
   blocks.forEach((block, index) => {
     const extractProp = (name: string): string => {
-      const match = block.match(new RegExp(`^${name}(?:;[^:\\r\\n]+)?:([^\\r\\n]*)`, "im"));
+      const match = block.match(new RegExp(`^${name}(?:;[^:\r\n]+)?:([^\r\n]*)`, "im"));
       return match ? unescapeIcsText(match[1]) : "";
     };
 
