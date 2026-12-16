@@ -1,3 +1,4 @@
+// Cuadrante Repsol PWA - Version: v0.1.2 - src/services/googleCalendar.ts
 import { RepsolShift } from "../types/roster";
 import { MADRID_TZ, normalizeIsoDate } from "../utils/rosterHelpers";
 
