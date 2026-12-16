@@ -1,6 +1,7 @@
-// Cuadrante Repsol PWA - Version: v0.1.6 - src/utils/rosterHelpers.ts
+// Cuadrante Repsol PWA - Version: v0.2.2 - src/utils/rosterHelpers.ts
 import {
   DayBadgeType,
+  RepsolAlertRule,
   RepsolShift,
   RosterVisibilityPrefs,
   ShiftColorPalette,
@@ -10,17 +11,81 @@ import {
 export const MADRID_TZ = "Europe/Madrid";
 
 export const DEFAULT_SHIFT_COLORS: ShiftColorPalette = {
-  morning: "#22c55e",
-  afternoon: "#38bdf8",
-  party: "#f59e0b",
-  coworker: "#a855f7"
+  morning: "#16a34a",
+  afternoon: "#2563eb",
+  party: "#d97706",
+  coworker: "#9333ea"
 };
 
 export const DEFAULT_VISIBILITY_PREFS: RosterVisibilityPrefs = {
   hidePast: true,
   showCoworkers: true,
-  showDaySummary: true
+  showDaySummary: true,
+  showNotes: true
 };
+
+export const REPSOL_PRESET_TEMPLATES: Array<{
+  id: string;
+  name: string;
+  html: string;
+}> = [
+  {
+    id: "tpl-recordatorio",
+    name: "Recordatorio clásico (14:00h)",
+    html:
+      "🗓️ <b>Recordatorio de turno</b>\n• <b>Cuándo:</b> {cuando} {fecha_detalle}\n• <b>Turno:</b> {turno}\n• <b>Horario:</b> {inicio} - {fin}"
+  },
+  {
+    id: "tpl-destacado",
+    name: "Aviso destacado (20:00h)",
+    html:
+      "📌 <b>AVISO DE TURNO</b>\n▸ <b>{cuando}</b> {fecha_detalle}\n▸ <b>Turno:</b> <u>{turno}</u> (<i>{inicio} - {fin}</i>)"
+  },
+  {
+    id: "tpl-previo",
+    name: "Entrada próxima (30 min antes)",
+    html:
+      "⚡ <b>{cuando}</b> · <b>{turno}</b> de <code>{inicio}</code> a <code>{fin}</code>"
+  },
+  {
+    id: "tpl-cambio",
+    name: "Aviso de turno y horario completo",
+    html:
+      "🔄 <b>TURNO REPSOL</b>\n• <b>Fecha:</b> {fecha} ({cuando})\n• <b>Turno:</b> <b>{turno}</b>\n• <b>Franja:</b> {inicio} a {fin}"
+  }
+];
+
+export const DEFAULT_REPSOL_RULES: RepsolAlertRule[] = [
+  {
+    id: "repsol-rule-1400",
+    enabled: true,
+    kind: "days_before",
+    daysBefore: 1,
+    fixedTime: "14:00",
+    shiftScope: "all",
+    chatTarget: "both",
+    template: REPSOL_PRESET_TEMPLATES[0].html
+  },
+  {
+    id: "repsol-rule-2000",
+    enabled: true,
+    kind: "days_before",
+    daysBefore: 1,
+    fixedTime: "20:00",
+    shiftScope: "all",
+    chatTarget: "both",
+    template: REPSOL_PRESET_TEMPLATES[1].html
+  },
+  {
+    id: "repsol-rule-30m",
+    enabled: true,
+    kind: "minutes_before",
+    minutesBefore: 30,
+    shiftScope: "all",
+    chatTarget: "both",
+    template: REPSOL_PRESET_TEMPLATES[2].html
+  }
+];
 
 export interface DaySummaryItem {
   date: string;
@@ -69,6 +134,16 @@ export function getWeekdayNameEs(isoDate: string): string {
     Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
   );
   return WEEKDAYS_ES[dt.getUTCDay()] || "";
+}
+
+export function addDaysIso(isoDate: string, deltaDays: number): string {
+  const norm = normalizeIsoDate(isoDate);
+  const match = norm.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return norm;
+  const dt = new Date(
+    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + deltaDays)
+  );
+  return dt.toISOString().slice(0, 10);
 }
 
 export function normalizeShiftKind(rawKind?: string, shiftUpper?: string): ShiftKind {
@@ -145,6 +220,81 @@ export function sortUpcomingFirst(list: RepsolShift[]): {
   past.sort((a, b) => byChronologicalAsc(b, a));
 
   return { upcoming, past };
+}
+
+export function buildSampleRepsolShifts(baseIsoDate?: string): RepsolShift[] {
+  const anchor = normalizeIsoDate(baseIsoDate || getMadridNow().isoDate) || "2026-12-16";
+  const entries: Array<{
+    offset: number;
+    kind: ShiftKind;
+    shiftUpper: string;
+    startTime: string;
+    endTime: string;
+    ownerLabel: string;
+    notes?: string;
+  }> = [
+    {
+      offset: 0,
+      kind: "Mañana",
+      shiftUpper: "TURNO MAÑANA",
+      startTime: "06:00",
+      endTime: "14:00",
+      ownerLabel: "REPSOL",
+      notes: "Turno de ejemplo · Hoy"
+    },
+    {
+      offset: 1,
+      kind: "Tarde",
+      shiftUpper: "TURNO TARDE",
+      startTime: "14:00",
+      endTime: "22:00",
+      ownerLabel: "REPSOL"
+    },
+    {
+      offset: 2,
+      kind: "Partido",
+      shiftUpper: "TURNO PARTIDO",
+      startTime: "08:00",
+      endTime: "20:00",
+      ownerLabel: "REPSOL",
+      notes: "Mañana + Tarde"
+    },
+    {
+      offset: 3,
+      kind: "Mañana",
+      shiftUpper: "TURNO MAÑANA",
+      startTime: "06:00",
+      endTime: "14:00",
+      ownerLabel: "COMPAÑERA A",
+      notes: "Disponible para cambio"
+    },
+    {
+      offset: 5,
+      kind: "Tarde",
+      shiftUpper: "TURNO TARDE",
+      startTime: "14:00",
+      endTime: "22:00",
+      ownerLabel: "REPSOL"
+    }
+  ];
+
+  return entries.map((e, idx) => {
+    const iso = addDaysIso(anchor, e.offset);
+    return {
+      id: `sample-repsol-${idx + 1}-${iso}`,
+      date: iso,
+      dateEs: formatDateEs(iso),
+      dayName: getWeekdayNameEs(iso),
+      kind: e.kind,
+      shiftUpper: e.shiftUpper,
+      startTime: e.startTime,
+      endTime: e.endTime,
+      ownerLabel: e.ownerLabel,
+      notes: e.notes,
+      selected: true,
+      highlighted: false
+    };
+  });
 }
 
 export function isOwnShift(shift: RepsolShift, profileLabel: string): boolean {
@@ -239,16 +389,6 @@ export function buildDailySummaryItems(
   return result;
 }
 
-function addOneDayIso(isoDate: string): string {
-  const norm = normalizeIsoDate(isoDate);
-  const match = norm.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return norm;
-  const dt = new Date(
-    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + 1)
-  );
-  return dt.toISOString().slice(0, 10);
-}
-
 function escapeIcsText(value: string): string {
   return String(value || "")
     .replace(/\\/g, "\\\\")
@@ -264,90 +404,6 @@ function unescapeIcsText(value: string): string {
     .replace(/\\;/g, ";")
     .replace(/\\\\/g, "\\")
     .trim();
-}
-
-export function buildRepsolIcs(
-  calendarName: string,
-  items: RepsolShift[],
-  allDay: boolean = false
-): string {
-  const dtstamp = new Date().toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
-  const lines: string[] = [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Cuadrante Repsol PWA//ES",
-    "CALSCALE:GREGORIAN",
-    "METHOD:PUBLISH",
-    `X-WR-CALNAME:${escapeIcsText(calendarName)}`,
-    `X-WR-TIMEZONE:${MADRID_TZ}`
-  ];
-
-  if (!allDay) {
-    lines.push(
-      "BEGIN:VTIMEZONE",
-      `TZID:${MADRID_TZ}`,
-      `X-LIC-LOCATION:${MADRID_TZ}`,
-      "BEGIN:STANDARD",
-      "TZOFFSETFROM:+0200",
-      "TZOFFSETTO:+0100",
-      "TZNAME:CET",
-      "DTSTART:19701025T030000",
-      "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU",
-      "END:STANDARD",
-      "BEGIN:DAYLIGHT",
-      "TZOFFSETFROM:+0100",
-      "TZOFFSETTO:+0200",
-      "TZNAME:CEST",
-      "DTSTART:19700329T020000",
-      "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU",
-      "END:DAYLIGHT",
-      "END:VTIMEZONE"
-    );
-  }
-
-  items.forEach((shift, idx) => {
-    const iso = normalizeIsoDate(shift.date);
-    if (!iso) return;
-    const ymd = iso.replace(/-/g, "");
-    const title = `${shift.shiftUpper || shift.kind.toUpperCase()} · ${shift.ownerLabel || "REPSOL"}`;
-    const descParts = [`Turno: ${shift.shiftUpper || shift.kind.toUpperCase()}`];
-    if (shift.dayName) descParts.push(`Día: ${shift.dayName}`);
-    if (shift.startTime && shift.endTime) {
-      descParts.push(`Horario: ${shift.startTime} - ${shift.endTime}`);
-    }
-    if (shift.notes) descParts.push(`Obs: ${shift.notes}`);
-
-    if (allDay) {
-      const ymdEnd = addOneDayIso(iso).replace(/-/g, "");
-      lines.push(
-        "BEGIN:VEVENT",
-        `UID:repsol-allday-${ymd}-${idx + 1}@cuadranterepsol.pwa`,
-        `DTSTAMP:${dtstamp}`,
-        `DTSTART;VALUE=DATE:${ymd}`,
-        `DTEND;VALUE=DATE:${ymdEnd}`,
-        `SUMMARY:${escapeIcsText(title)}`,
-        `DESCRIPTION:${escapeIcsText(descParts.join(" | "))}`,
-        "TRANSP:TRANSPARENT",
-        "END:VEVENT"
-      );
-    } else {
-      const startHms = `${String(shift.startTime || "06:00").replace(":", "")}00`;
-      const endHms = `${String(shift.endTime || "14:00").replace(":", "")}00`;
-      lines.push(
-        "BEGIN:VEVENT",
-        `UID:repsol-timed-${ymd}-${startHms}-${idx + 1}@cuadranterepsol.pwa`,
-        `DTSTAMP:${dtstamp}`,
-        `DTSTART;TZID=${MADRID_TZ}:${ymd}T${startHms}`,
-        `DTEND;TZID=${MADRID_TZ}:${ymd}T${endHms}`,
-        `SUMMARY:${escapeIcsText(title)}`,
-        `DESCRIPTION:${escapeIcsText(descParts.join(" | "))}`,
-        "END:VEVENT"
-      );
-    }
-  });
-
-  lines.push("END:VCALENDAR");
-  return lines.join("\r\n") + "\r\n";
 }
 
 export function buildSingleCalendarWithDayBadgesIcs(
@@ -419,7 +475,7 @@ export function buildSingleCalendarWithDayBadgesIcs(
   const summaries = buildDailySummaryItems(activeList, profileLabel, colors);
   summaries.forEach((item, idx) => {
     const ymdStart = item.date.replace(/-/g, "");
-    const ymdEnd = addOneDayIso(item.date).replace(/-/g, "");
+    const ymdEnd = addDaysIso(item.date, 1).replace(/-/g, "");
     lines.push(
       "BEGIN:VEVENT",
       `UID:repsol-daybadge-${ymdStart}-${idx + 1}@cuadranterepsol.pwa`,
