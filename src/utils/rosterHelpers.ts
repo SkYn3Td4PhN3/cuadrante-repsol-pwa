@@ -1,0 +1,379 @@
+import { RepsolShift, ShiftKind } from "../types/roster";
+
+export const MADRID_TZ = "Europe/Madrid";
+
+const WEEKDAYS_ES = [
+  "Domingo",
+  "Lunes",
+  "Martes",
+  "Miércoles",
+  "Jueves",
+  "Viernes",
+  "Sábado"
+];
+
+export function normalizeIsoDate(raw?: string): string {
+  const value = String(raw || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const slashMatch = value.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (slashMatch) {
+    const day = slashMatch[1].padStart(2, "0");
+    const month = slashMatch[2].padStart(2, "0");
+    return `${slashMatch[3]}-${month}-${day}`;
+  }
+  return "";
+}
+
+export function formatDateEs(isoDate: string): string {
+  const norm = normalizeIsoDate(isoDate);
+  const match = norm.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return String(isoDate || "");
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}
+
+export function getWeekdayNameEs(isoDate: string): string {
+  const norm = normalizeIsoDate(isoDate);
+  const match = norm.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return "";
+  const dt = new Date(
+    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+  );
+  return WEEKDAYS_ES[dt.getUTCDay()] || "";
+}
+
+export function normalizeShiftKind(rawKind?: string, shiftUpper?: string): ShiftKind {
+  const src = `${String(rawKind || "")} ${String(shiftUpper || "")}`.toLowerCase();
+  if (src.includes("part")) return "Partido";
+  if (src.includes("mañ") || src.includes("man")) return "Mañana";
+  if (src.includes("tard")) return "Tarde";
+  if (src.includes("noch")) return "Noche";
+  if (src.includes("libr") || src.includes("desc")) return "Libre";
+  return "Otro";
+}
+
+export function getMadridNow(nowDate: Date = new Date()): {
+  isoDate: string;
+  minutesOfDay: number;
+} {
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: MADRID_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  });
+  const partsMap: Record<string, string> = {};
+  for (const part of formatter.formatToParts(nowDate)) {
+    partsMap[part.type] = part.value;
+  }
+  const isoDate = `${partsMap.year}-${partsMap.month}-${partsMap.day}`;
+  const minutesOfDay = Number(partsMap.hour || 0) * 60 + Number(partsMap.minute || 0);
+  return { isoDate, minutesOfDay };
+}
+
+export function isShiftPastInMadrid(
+  shift: Pick<RepsolShift, "date" | "startTime" | "endTime">,
+  nowInfo = getMadridNow()
+): boolean {
+  const iso = normalizeIsoDate(shift.date);
+  if (!iso) return false;
+  if (iso < nowInfo.isoDate) return true;
+  if (iso > nowInfo.isoDate) return false;
+
+  const timeCandidate = shift.endTime || shift.startTime || "23:59";
+  const match = String(timeCandidate).match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return false;
+  const endMinutes = Number(match[1]) * 60 + Number(match[2]);
+  return endMinutes <= nowInfo.minutesOfDay;
+}
+
+export function sortUpcomingFirst(list: RepsolShift[]): {
+  upcoming: RepsolShift[];
+  past: RepsolShift[];
+} {
+  const nowInfo = getMadridNow();
+  const upcoming: RepsolShift[] = [];
+  const past: RepsolShift[] = [];
+
+  for (const item of list) {
+    if (isShiftPastInMadrid(item, nowInfo)) {
+      past.push(item);
+    } else {
+      upcoming.push(item);
+    }
+  }
+
+  const byChronologicalAsc = (a: RepsolShift, b: RepsolShift) => {
+    const dCmp = normalizeIsoDate(a.date).localeCompare(normalizeIsoDate(b.date));
+    if (dCmp !== 0) return dCmp;
+    return String(a.startTime || "").localeCompare(String(b.startTime || ""));
+  };
+
+  upcoming.sort(byChronologicalAsc);
+  past.sort((a, b) => byChronologicalAsc(b, a));
+
+  return { upcoming, past };
+}
+
+function addOneDayIso(isoDate: string): string {
+  const norm = normalizeIsoDate(isoDate);
+  const match = norm.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return norm;
+  const dt = new Date(
+    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + 1)
+  );
+  return dt.toISOString().slice(0, 10);
+}
+
+function escapeIcsText(value: string): string {
+  return String(value || "")
+    .replace(/\\/g, "\\\\")
+    .replace(/;/g, "\\;")
+    .replace(/,/g, "\\,")
+    .replace(/\r?\n/g, "\\n");
+}
+
+function unescapeIcsText(value: string): string {
+  return String(value || "")
+    .replace(/\\n/g, "\n")
+    .replace(/\\,/g, ",")
+    .replace(/\\;/g, ";")
+    .replace(/\\\\/g, "\\")
+    .trim();
+}
+
+export function buildRepsolIcs(
+  calendarName: string,
+  items: RepsolShift[],
+  allDay: boolean = false
+): string {
+  const dtstamp = new Date().toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+  const lines: string[] = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Cuadrante Repsol PWA//ES",
+    "CALSCALE:GREGORIAN",
+    "METHOD:PUBLISH",
+    `X-WR-CALNAME:${escapeIcsText(calendarName)}`,
+    `X-WR-TIMEZONE:${MADRID_TZ}`
+  ];
+
+  if (!allDay) {
+    lines.push(
+      "BEGIN:VTIMEZONE",
+      `TZID:${MADRID_TZ}`,
+      `X-LIC-LOCATION:${MADRID_TZ}`,
+      "BEGIN:STANDARD",
+      "TZOFFSETFROM:+0200",
+      "TZOFFSETTO:+0100",
+      "TZNAME:CET",
+      "DTSTART:19701025T030000",
+      "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU",
+      "END:STANDARD",
+      "BEGIN:DAYLIGHT",
+      "TZOFFSETFROM:+0100",
+      "TZOFFSETTO:+0200",
+      "TZNAME:CEST",
+      "DTSTART:19700329T020000",
+      "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU",
+      "END:DAYLIGHT",
+      "END:VTIMEZONE"
+    );
+  }
+
+  items.forEach((shift, idx) => {
+    const iso = normalizeIsoDate(shift.date);
+    if (!iso) return;
+    const ymd = iso.replace(/-/g, "");
+    const title = `${shift.shiftUpper || shift.kind.toUpperCase()} · ${shift.ownerLabel || "REPSOL"}`;
+    const descParts = [`Turno: ${shift.shiftUpper || shift.kind.toUpperCase()}`];
+    if (shift.dayName) descParts.push(`Día: ${shift.dayName}`);
+    if (shift.startTime && shift.endTime) {
+      descParts.push(`Horario: ${shift.startTime} - ${shift.endTime}`);
+    }
+    if (shift.notes) descParts.push(`Obs: ${shift.notes}`);
+
+    if (allDay) {
+      const ymdEnd = addOneDayIso(iso).replace(/-/g, "");
+      lines.push(
+        "BEGIN:VEVENT",
+        `UID:repsol-allday-${ymd}-${idx + 1}@cuadranterepsol.pwa`,
+        `DTSTAMP:${dtstamp}`,
+        `DTSTART;VALUE=DATE:${ymd}`,
+        `DTEND;VALUE=DATE:${ymdEnd}`,
+        `SUMMARY:${escapeIcsText(title)}`,
+        `DESCRIPTION:${escapeIcsText(descParts.join(" | "))}`,
+        "TRANSP:TRANSPARENT",
+        "END:VEVENT"
+      );
+    } else {
+      const startHms = `${String(shift.startTime || "06:00").replace(":", "")}00`;
+      const endHms = `${String(shift.endTime || "14:00").replace(":", "")}00`;
+      lines.push(
+        "BEGIN:VEVENT",
+        `UID:repsol-timed-${ymd}-${startHms}-${idx + 1}@cuadranterepsol.pwa`,
+        `DTSTAMP:${dtstamp}`,
+        `DTSTART;TZID=${MADRID_TZ}:${ymd}T${startHms}`,
+        `DTEND;TZID=${MADRID_TZ}:${ymd}T${endHms}`,
+        `SUMMARY:${escapeIcsText(title)}`,
+        `DESCRIPTION:${escapeIcsText(descParts.join(" | "))}`,
+        "END:VEVENT"
+      );
+    }
+  });
+
+  lines.push("END:VCALENDAR");
+  return lines.join("\r\n") + "\r\n";
+}
+
+export function parseIcsToShifts(icsText: string, defaultOwner: string = "TURNO"): RepsolShift[] {
+  const unfolded = String(icsText || "").replace(/\r?\n[ \t]/g, "");
+  const blocks = unfolded.split(/BEGIN:VEVENT/i).slice(1);
+  const parsed: RepsolShift[] = [];
+
+  blocks.forEach((block, index) => {
+    const extractProp = (name: string): string => {
+      const match = block.match(new RegExp(`^${name}(?:;[^:\\r\\n]+)?:([^\\r\\n]*)`, "im"));
+      return match ? unescapeIcsText(match[1]) : "";
+    };
+
+    const summary = extractProp("SUMMARY");
+    const description = extractProp("DESCRIPTION");
+    const dtStartMatch = block.match(/^DTSTART(?:;[^:\r\n]+)?:([^\r\n]+)/im);
+    const rawStart = dtStartMatch ? dtStartMatch[1].trim() : "";
+    const dtEndMatch = block.match(/^DTEND(?:;[^:\r\n]+)?:([^\r\n]+)/im);
+    const rawEnd = dtEndMatch ? dtEndMatch[1].trim() : "";
+
+    let isoDate = "";
+    let startTime = "06:00";
+    let endTime = "14:00";
+
+    const dateOnlyMatch = rawStart.match(/^(\d{4})(\d{2})(\d{2})$/);
+    const dateTimeMatch = rawStart.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})/);
+
+    if (dateOnlyMatch) {
+      isoDate = `${dateOnlyMatch[1]}-${dateOnlyMatch[2]}-${dateOnlyMatch[3]}`;
+    } else if (dateTimeMatch) {
+      isoDate = `${dateTimeMatch[1]}-${dateTimeMatch[2]}-${dateTimeMatch[3]}`;
+      startTime = `${dateTimeMatch[4]}:${dateTimeMatch[5]}`;
+    }
+
+    const endTimeMatch = rawEnd.match(/^\d{8}T(\d{2})(\d{2})/);
+    if (endTimeMatch) {
+      endTime = `${endTimeMatch[1]}:${endTimeMatch[2]}`;
+    }
+
+    if (!isoDate) return;
+
+    const shiftUpper = (summary || "TURNO").toUpperCase();
+    const kind = normalizeShiftKind(summary, description);
+
+    parsed.push({
+      id: `ics-${isoDate}-${index + 1}-${Math.random().toString(36).slice(2, 6)}`,
+      date: isoDate,
+      dateEs: formatDateEs(isoDate),
+      dayName: getWeekdayNameEs(isoDate),
+      kind,
+      shiftUpper,
+      startTime,
+      endTime,
+      ownerLabel: defaultOwner,
+      notes: description || undefined,
+      selected: true,
+      highlighted: false
+    });
+  });
+
+  return parsed;
+}
+
+export function parseCsvOrJsonToShifts(
+  rawText: string,
+  fileName: string = "",
+  defaultOwner: string = "TURNO"
+): RepsolShift[] {
+  const trimmed = String(rawText || "").trim();
+  if (!trimmed) return [];
+
+  if (fileName.toLowerCase().endsWith(".json") || trimmed.startsWith("[")) {
+    const data = JSON.parse(trimmed);
+    if (!Array.isArray(data)) return [];
+    return data
+      .map((row, idx) => {
+        const date = normalizeIsoDate(row.date || row.fecha_iso || row.fecha);
+        if (!date) return null;
+        const shiftUpper = String(
+          row.shiftUpper || row.turno || row.shift || "TURNO"
+        )
+          .trim()
+          .toUpperCase();
+        return {
+          id: String(row.id || `import-${date}-${idx + 1}`),
+          date,
+          dateEs: formatDateEs(date),
+          dayName: String(row.dayName || row.dia_semana || getWeekdayNameEs(date)),
+          kind: normalizeShiftKind(row.kind, shiftUpper),
+          shiftUpper,
+          startTime: String(row.startTime || row.hora_inicio || "06:00").trim(),
+          endTime: String(row.endTime || row.hora_fin || "14:00").trim(),
+          ownerLabel: String(row.ownerLabel || row.trabajadora || defaultOwner)
+            .trim()
+            .toUpperCase(),
+          notes: row.notes || row.observaciones || "",
+          selected: row.selected !== false,
+          highlighted: Boolean(row.highlighted)
+        } satisfies RepsolShift;
+      })
+      .filter((item): item is RepsolShift => item !== null);
+  }
+
+  const lines = trimmed.split(/\r?\n/).filter(l => l.trim().length > 0);
+  if (lines.length < 2) return [];
+
+  const sep = lines[0].includes(";") ? ";" : ",";
+  const headers = lines[0].split(sep).map(h => h.trim().toLowerCase());
+  const colIndex = (candidates: string[]) =>
+    headers.findIndex(h => candidates.some(c => h.includes(c)));
+
+  const iDate = colIndex(["fecha_iso", "fecha", "date"]);
+  const iDay = colIndex(["día", "dia", "day"]);
+  const iShift = colIndex(["turno", "shift"]);
+  const iStart = colIndex(["inicio", "start", "entrada"]);
+  const iEnd = colIndex(["fin", "end", "salida"]);
+  const iOwner = colIndex(["trabajadora", "persona", "owner", "nombre"]);
+  const iNotes = colIndex(["observaciones", "obs", "notas", "notes"]);
+
+  const items: RepsolShift[] = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(sep).map(c => c.trim().replace(/^"|"$/g, ""));
+    const rawDate = iDate >= 0 ? cols[iDate] : cols[0];
+    const isoDate = normalizeIsoDate(rawDate);
+    if (!isoDate) continue;
+
+    const shiftUpper = String(iShift >= 0 ? cols[iShift] : "TURNO")
+      .trim()
+      .toUpperCase();
+    const ownerLabel = String(iOwner >= 0 && cols[iOwner] ? cols[iOwner] : defaultOwner)
+      .trim()
+      .toUpperCase();
+
+    items.push({
+      id: `csv-${isoDate}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+      date: isoDate,
+      dateEs: formatDateEs(isoDate),
+      dayName: (iDay >= 0 && cols[iDay]) ? cols[iDay] : getWeekdayNameEs(isoDate),
+      kind: normalizeShiftKind(shiftUpper, shiftUpper),
+      shiftUpper,
+      startTime: (iStart >= 0 && cols[iStart]) ? cols[iStart] : "06:00",
+      endTime: (iEnd >= 0 && cols[iEnd]) ? cols[iEnd] : "14:00",
+      ownerLabel,
+      notes: iNotes >= 0 ? cols[iNotes] : "",
+      selected: true,
+      highlighted: false
+    });
+  }
+
+  return items;
+}
