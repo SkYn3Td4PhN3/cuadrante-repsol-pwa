@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.2.7 - src/components/SettingsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.2.8 - src/components/SettingsTab.tsx
 import React, { useEffect, useState } from "react";
 import {
   RepsolSettings,

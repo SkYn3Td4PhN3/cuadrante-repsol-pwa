@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.2.7 - src/components/ShiftsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.2.8 - src/components/ShiftsTab.tsx
 import React, { useMemo, useState } from "react";
 import {
   RepsolShift,
@@ -113,11 +113,16 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
       if (visibility.hidePast && isShiftPastInMadrid(s, nowInfo)) {
         return false;
       }
-      if (!visibility.showCoworkers && !isOwnShift(s, profileLabel)) {
+      const own = isOwnShift(s, profileLabel);
+      // When showDaySummary (ADYNA toggle) is turned off, hide ADYNA shifts so toggling ADYNA hides both her badge and her shifts
+      if (!visibility.showDaySummary && own) {
+        return false;
+      }
+      if (!visibility.showCoworkers && !own) {
         return false;
       }
       if (viewFilter === "mine") {
-        return isOwnShift(s, profileLabel);
+        return own;
       }
       if (viewFilter === "morning") {
         return (
@@ -503,32 +508,67 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                   </div>
                 )}
 
-                {dayShifts.map(sh => {
-                  const chipColor = getShiftColorHex(sh, profileLabel, colors);
-                  const shortTag = sh.kind === "Mañana" ? "M" : sh.kind === "Tarde" ? "T" : (sh.shiftUpper || sh.kind).slice(0, 1);
-                  return (
-                    <div
-                      key={sh.id}
-                      className="shift-mini-line"
-                      style={{ borderLeftColor: chipColor }}
-                      title={`${sh.ownerLabel} · ${sh.shiftUpper} (${sh.startTime}-${sh.endTime})`}
-                    >
-                      <span
-                        className="dot-sm"
-                        style={{ backgroundColor: chipColor }}
-                      />
-                      <span>
-                        <strong>{shortTag}</strong>:{sh.ownerLabel}
-                      </span>
-                    </div>
-                  );
-                })}
+                {/* Cover screen compact pills (no clipping/wrapping mess) */}
+                {dayShifts.length > 0 && (
+                  <div className="cover-dots-row">
+                    {dayShifts.map(sh => {
+                      const chipColor = getShiftColorHex(sh, profileLabel, colors);
+                      const initial = (sh.ownerLabel || "?").slice(0, 1);
+                      const mt = sh.kind === "Mañana" ? "M" : "T";
+                      return (
+                        <span
+                          key={sh.id}
+                          className="cover-dot-pill"
+                          style={{ borderColor: chipColor }}
+                          title={`${sh.ownerLabel} · ${sh.shiftUpper}`}
+                        >
+                          <span
+                            className="dot-sm"
+                            style={{ backgroundColor: chipColor }}
+                          />
+                          {mt}:{initial}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Unfolded Z Fold 7 / wide view readable labels */}
+                {dayShifts.length > 0 && (
+                  <div className="unfolded-shifts-list">
+                    {dayShifts.map(sh => {
+                      const chipColor = getShiftColorHex(sh, profileLabel, colors);
+                      const shortTag =
+                        sh.kind === "Mañana"
+                          ? "M"
+                          : sh.kind === "Tarde"
+                          ? "T"
+                          : (sh.shiftUpper || sh.kind).slice(0, 1);
+                      return (
+                        <div
+                          key={sh.id}
+                          className="shift-mini-line"
+                          style={{ borderLeftColor: chipColor }}
+                          title={`${sh.ownerLabel} · ${sh.shiftUpper} (${sh.startTime}-${sh.endTime})`}
+                        >
+                          <span
+                            className="dot-sm"
+                            style={{ backgroundColor: chipColor }}
+                          />
+                          <span>
+                            <strong>{shortTag}</strong>:{sh.ownerLabel}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
 
-        {/* Detalle del día seleccionado para tocar y cambiar cómodamente en Z Fold 7 */}
+        {/* Detalle del día seleccionado para leer y cambiar cómodamente */}
         <div className="day-detail-strip">
           <div className="toolbar-row" style={{ marginBottom: 4 }}>
             <div style={{ fontSize: "0.8rem", fontWeight: 700 }}>
@@ -635,7 +675,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
               })
             }
           >
-            {visibility.showDaySummary ? "◉ Destaque ADYNA" : "○ Destaque ADYNA"}
+            {visibility.showDaySummary ? "◉ ADYNA" : "○ ADYNA oculta"}
           </button>
           <button
             type="button"
