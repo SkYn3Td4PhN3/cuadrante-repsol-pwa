@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.2.8 - src/components/SettingsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.2.9 - src/components/SettingsTab.tsx
 import React, { useEffect, useState } from "react";
 import {
   RepsolSettings,
@@ -188,6 +188,20 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         <div className="layer-pills" style={{ marginTop: 12 }}>
           <button
             type="button"
+            className={`layer-btn ${visibility.showAdynaShifts ? "is-on" : ""}`}
+            onClick={() =>
+              setVisibility(prev => ({
+                ...prev,
+                showAdynaShifts: !prev.showAdynaShifts
+              }))
+            }
+          >
+            {visibility.showAdynaShifts
+              ? "◉ Turnos ADYNA visibles"
+              : "○ Turnos ADYNA ocultos"}
+          </button>
+          <button
+            type="button"
             className={`layer-btn ${visibility.showDaySummary ? "is-on" : ""}`}
             onClick={() =>
               setVisibility(prev => ({
@@ -197,8 +211,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             }
           >
             {visibility.showDaySummary
-              ? "◉ Destaque ADYNA visible"
-              : "○ Destaque ADYNA oculto"}
+              ? "◉ Destaque M/T/P visible"
+              : "○ Destaque M/T/P oculto"}
           </button>
           <button
             type="button"

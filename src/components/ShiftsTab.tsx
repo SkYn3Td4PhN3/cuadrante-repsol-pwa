@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.2.8 - src/components/ShiftsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.2.9 - src/components/ShiftsTab.tsx
 import React, { useMemo, useState } from "react";
 import {
   RepsolShift,
@@ -114,8 +114,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
         return false;
       }
       const own = isOwnShift(s, profileLabel);
-      // When showDaySummary (ADYNA toggle) is turned off, hide ADYNA shifts so toggling ADYNA hides both her badge and her shifts
-      if (!visibility.showDaySummary && own) {
+      if (!visibility.showAdynaShifts && own) {
         return false;
       }
       if (!visibility.showCoworkers && !own) {
@@ -533,7 +532,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                   </div>
                 )}
 
-                {/* Unfolded Z Fold 7 / wide view readable labels */}
+                {/* Unfolded Z Fold 7 / wide view uniform pill chips */}
                 {dayShifts.length > 0 && (
                   <div className="unfolded-shifts-list">
                     {dayShifts.map(sh => {
@@ -545,9 +544,9 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                           ? "T"
                           : (sh.shiftUpper || sh.kind).slice(0, 1);
                       return (
-                        <div
+                        <span
                           key={sh.id}
-                          className="shift-mini-line"
+                          className="shift-pill-inline"
                           style={{ borderLeftColor: chipColor }}
                           title={`${sh.ownerLabel} · ${sh.shiftUpper} (${sh.startTime}-${sh.endTime})`}
                         >
@@ -555,10 +554,8 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                             className="dot-sm"
                             style={{ backgroundColor: chipColor }}
                           />
-                          <span>
-                            <strong>{shortTag}</strong>:{sh.ownerLabel}
-                          </span>
-                        </div>
+                          {shortTag}:{sh.ownerLabel}
+                        </span>
                       );
                     })}
                   </div>
@@ -667,6 +664,18 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
         <div className="layer-pills">
           <button
             type="button"
+            className={`layer-btn ${visibility.showAdynaShifts ? "is-on" : ""}`}
+            onClick={() =>
+              onUpdateVisibility({
+                ...visibility,
+                showAdynaShifts: !visibility.showAdynaShifts
+              })
+            }
+          >
+            {visibility.showAdynaShifts ? "◉ Turnos ADYNA" : "○ Turnos ADYNA"}
+          </button>
+          <button
+            type="button"
             className={`layer-btn ${visibility.showDaySummary ? "is-on" : ""}`}
             onClick={() =>
               onUpdateVisibility({
@@ -675,7 +684,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
               })
             }
           >
-            {visibility.showDaySummary ? "◉ ADYNA" : "○ ADYNA oculta"}
+            {visibility.showDaySummary ? "◉ Destaque M/T/P" : "○ Destaque M/T/P"}
           </button>
           <button
             type="button"

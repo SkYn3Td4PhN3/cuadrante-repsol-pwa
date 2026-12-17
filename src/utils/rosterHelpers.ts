@@ -21,6 +21,7 @@ export const DEFAULT_VISIBILITY_PREFS: RosterVisibilityPrefs = {
   hidePast: true,
   showCoworkers: true,
   showDaySummary: true,
+  showAdynaShifts: true,
   showNotes: true
 };
 
