@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.3.9 - src/services/securityAuth.ts
+// Cuadrante Repsol PWA - Version: v0.3.10 - src/services/securityAuth.ts
 export interface SecurityLockConfig {
   enabled: boolean;
   passwordSalt?: string;
@@ -95,7 +95,7 @@ export async function hashPasswordPbkdf2(
   const bits = await crypto.subtle.deriveBits(
     {
       name: "PBKDF2",
-      salt: saltBytes,
+      salt: saltBytes as BufferSource,
       iterations: 120000,
       hash: "SHA-256"
     },
@@ -180,7 +180,7 @@ export async function verifyBiometricPasskey(
     publicKey: {
       challenge,
       rpId,
-      allowCredentials: [{ id: allowId, type: "public-key" }],
+      allowCredentials: [{ id: allowId as BufferSource, type: "public-key" }],
       userVerification: "required",
       timeout: 60000
     }
