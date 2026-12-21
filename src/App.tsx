@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.3.7 - src/App.tsx
+// Cuadrante Repsol PWA - Version: v0.3.8 - src/App.tsx
 import React, { useEffect, useState } from "react";
 import {
   RepsolAlertRule,
@@ -19,12 +19,12 @@ import {
   MADRID_TZ
 } from "./utils/rosterHelpers";
 
-export const REPSOL_APP_VERSION = "v0.3.7";
+export const REPSOL_APP_VERSION = "v0.3.8";
 
 const STORAGE_KEYS = {
-  SHIFTS: "repsol_pwa_shifts_v037",
-  RULES: "repsol_pwa_rules_v037",
-  SETTINGS: "repsol_pwa_settings_v037"
+  SHIFTS: "repsol_pwa_shifts_v038",
+  RULES: "repsol_pwa_rules_v038",
+  SETTINGS: "repsol_pwa_settings_v038"
 };
 
 const INITIAL_SETTINGS: RepsolSettings = {
@@ -57,7 +57,11 @@ export default function App() {
   const [shifts, setShifts] = useState<RepsolShift[]>(() =>
     readStorage<RepsolShift[]>(STORAGE_KEYS.SHIFTS, buildRealSeedShifts())
   );
-  const [undoStack, setUndoStack] = useState<RepsolShift[][]>([]);
+  interface UndoEntry {
+    shifts: RepsolShift[];
+    changedIds: string[];
+  }
+  const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [rules, setRules] = useState<RepsolAlertRule[]>(() =>
     readStorage<RepsolAlertRule[]>(STORAGE_KEYS.RULES, DEFAULT_REPSOL_RULES)
   );
@@ -97,7 +101,16 @@ export default function App() {
   }, [settings]);
 
   const handleSaveShifts = (nextShifts: RepsolShift[], shouldSyncCloud: boolean) => {
-    setUndoStack(prev => [...prev.slice(-19), shifts]);
+    const prevById = new Map(shifts.map(s => [s.id, JSON.stringify(s)]));
+    const nextById = new Map(nextShifts.map(s => [s.id, JSON.stringify(s)]));
+    const changedIds = new Set<string>();
+    for (const [id, raw] of nextById.entries()) {
+      if (prevById.get(id) !== raw) changedIds.add(id);
+    }
+    for (const [id, raw] of prevById.entries()) {
+      if (nextById.get(id) !== raw) changedIds.add(id);
+    }
+    setUndoStack(prev => [...prev.slice(-19), { shifts, changedIds: Array.from(changedIds) }]);
     setShifts(nextShifts);
     if (shouldSyncCloud && settings.workerUrl && settings.chatId1) {
       syncRosterToWorker(settings, nextShifts, rules, "sync")
@@ -123,14 +136,15 @@ export default function App() {
       byKey.set(key, item);
     }
     const merged = Array.from(byKey.values());
-    setUndoStack(prev => [...prev.slice(-19), shifts]);
+    const mergedIds = merged.map(s => s.id);
+    setUndoStack(prev => [...prev.slice(-19), { shifts, changedIds: mergedIds }]);
     setShifts(merged);
     setBannerNote(`Cuadrante actualizado (${merged.length} turnos en total).`);
   };
 
   const handleLoadSampleData = () => {
     const sample = buildRealSeedShifts();
-    setUndoStack(prev => [...prev.slice(-19), shifts]);
+    setUndoStack(prev => [...prev.slice(-19), { shifts, changedIds: [] }]);
     setShifts(sample);
     setBannerNote(
       "Cargados los turnos reales del cuadrante (23/11/2026 - 16/05/2027)."
@@ -139,12 +153,12 @@ export default function App() {
 
   const handleUndoShifts = () => {
     if (undoStack.length === 0) return;
-    const previous = undoStack[undoStack.length - 1];
+    const entry = undoStack[undoStack.length - 1];
     setUndoStack(prev => prev.slice(0, -1));
-    setShifts(previous);
+    setShifts(entry.shifts);
     setBannerNote("Último cambio deshecho.");
     if (settings.workerUrl && settings.chatId1) {
-      syncRosterToWorker(settings, previous, rules, "sync").catch(() => {});
+      syncRosterToWorker(settings, entry.shifts, rules, "sync").catch(() => {});
     }
   };
 
@@ -229,6 +243,7 @@ export default function App() {
           colors={settings.colors}
           visibility={settings.visibility}
           canUndo={undoStack.length > 0}
+          lastChangedIds={undoStack.length > 0 ? undoStack[undoStack.length - 1].changedIds : []}
           onUndoShifts={handleUndoShifts}
           onUpdateVisibility={handleUpdateVisibility}
           onSaveShifts={handleSaveShifts}

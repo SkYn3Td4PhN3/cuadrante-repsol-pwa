@@ -27,6 +27,7 @@ interface ShiftsTabProps {
   colors: ShiftColorPalette;
   visibility: RosterVisibilityPrefs;
   canUndo?: boolean;
+  lastChangedIds?: string[];
   onUndoShifts?: () => void;
   onUpdateVisibility: (nextVis: RosterVisibilityPrefs) => void;
   onSaveShifts: (nextShifts: RepsolShift[], shouldSyncCloud: boolean) => void;
@@ -66,6 +67,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
   colors,
   visibility,
   canUndo = false,
+  lastChangedIds = [],
   onUndoShifts,
   onUpdateVisibility,
   onSaveShifts,
@@ -101,6 +103,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
   const [statusInput, setStatusInput] = useState<"activo" | "baja" | "incidencia" | "cobertura">("activo");
   const [coverWithAdyna, setCoverWithAdyna] = useState<boolean>(false);
   const [swapTargetId, setSwapTargetId] = useState<string>("");
+  const [confirmUndoOpen, setConfirmUndoOpen] = useState<boolean>(false);
   const [importStatus, setImportStatus] = useState<string>("");
 
   const daySummaries = useMemo(
@@ -557,16 +560,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                 ⇄ Cambio
               </button>
             )}
-            {canUndo && onUndoShifts && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={onUndoShifts}
-                title="Deshacer el último cambio o cobertura"
-              >
-                ↩ Deshacer
-              </button>
-            )}
+
             <button
               type="button"
               className="btn btn-sm"
@@ -758,16 +752,22 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                     >
                       ⇄ Cambio
                     </button>
-                    {canUndo && onUndoShifts && (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={onUndoShifts}
-                        title="Deshacer el último cambio"
-                      >
-                        ↩ Deshacer
-                      </button>
-                    )}
+                    {canUndo &&
+                      onUndoShifts &&
+                      (lastChangedIds.includes(sh.id) ||
+                        Boolean(sh.struck) ||
+                        sh.status === "baja" ||
+                        sh.status === "incidencia" ||
+                        sh.status === "cobertura") && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => setConfirmUndoOpen(true)}
+                          title="Deshacer el último cambio"
+                        >
+                          ↩ Deshacer
+                        </button>
+                      )}
                   </div>
                 </div>
               );
@@ -1070,10 +1070,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                 <button
                   type="button"
                   className="btn btn-sm"
-                  onClick={() => {
-                    onUndoShifts();
-                    closeModal();
-                  }}
+                  onClick={() => setConfirmUndoOpen(true)}
                 >
                   ↩ Deshacer último
                 </button>
@@ -1084,6 +1081,37 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                 onClick={handleSaveModal}
               >
                 Guardar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmUndoOpen && onUndoShifts && (
+        <div className="modal-bg">
+          <div className="modal-box" style={{ maxWidth: 400 }}>
+            <h3>Confirmar deshacer cambio</h3>
+            <p className="card-desc" style={{ marginTop: 6 }}>
+              ¿Seguro que quieres deshacer el último cambio o cobertura realizado en el cuadrante?
+            </p>
+            <div className="actions-inline" style={{ justifyContent: "flex-end" }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setConfirmUndoOpen(false)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                onClick={() => {
+                  onUndoShifts();
+                  setConfirmUndoOpen(false);
+                  closeModal();
+                }}
+              >
+                Sí, deshacer
               </button>
             </div>
           </div>
