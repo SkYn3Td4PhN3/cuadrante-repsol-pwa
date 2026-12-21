@@ -1,13 +1,25 @@
-// Cuadrante Repsol PWA - Version: v0.3.8 - src/components/SettingsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.3.9 - src/components/SettingsTab.tsx
 import React, { useEffect, useState } from "react";
 import {
   RepsolSettings,
   RosterVisibilityPrefs,
   ShiftColorPalette
 } from "../types/roster";
+import {
+  enrollBiometricPasskey,
+  hashPasswordPbkdf2,
+  isBiometricSupported,
+  SecurityLockConfig
+} from "../services/securityAuth";
+import {
+  listWritableGoogleCalendars,
+  requestGoogleCalendarToken
+} from "../services/googleCalendar";
 
 interface SettingsTabProps {
   settings: RepsolSettings;
+  securityCfg: SecurityLockConfig;
+  onUpdateSecurity: (nextCfg: SecurityLockConfig) => void;
   onSaveSettings: (nextSettings: RepsolSettings, syncNow?: boolean) => void;
   onResetSampleData: () => void;
 }
@@ -25,6 +37,8 @@ const COLOR_SWATCHES = [
 
 export const SettingsTab: React.FC<SettingsTabProps> = ({
   settings,
+  securityCfg,
+  onUpdateSecurity,
   onSaveSettings,
   onResetSampleData
 }) => {
@@ -43,6 +57,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     settings.visibility
   );
   const [savedNotice, setSavedNotice] = useState<string>("");
+  const [newPassword, setNewPassword] = useState<string>("");
+  const [securityNotice, setSecurityNotice] = useState<string>("");
 
   useEffect(() => {
     setWorkerUrl(settings.workerUrl || "");
@@ -54,6 +70,62 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     setColors(settings.colors);
     setVisibility(settings.visibility);
   }, [settings]);
+
+  const handleSavePassword = async () => {
+    const clean = newPassword.trim();
+    if (clean.length < 4) {
+      setSecurityNotice("Escribe una contraseña de al menos 4 caracteres.");
+      return;
+    }
+    const { salt, hash } = await hashPasswordPbkdf2(clean);
+    onUpdateSecurity({
+      ...securityCfg,
+      enabled: true,
+      passwordSalt: salt,
+      passwordHash: hash
+    });
+    setNewPassword("");
+    setSecurityNotice("Contraseña guardada y bloqueo activado.");
+  };
+
+  const handleEnrollBiometrics = async () => {
+    try {
+      if (!isBiometricSupported()) {
+        setSecurityNotice(
+          "Este navegador no admite biometría WebAuthn; usa contraseña o cuenta Google."
+        );
+        return;
+      }
+      const credId = await enrollBiometricPasskey(settings.profileLabel || "ADYNA");
+      onUpdateSecurity({
+        ...securityCfg,
+        enabled: true,
+        passkeyCredentialId: credId
+      });
+      setSecurityNotice("Huella / Face ID registrada en este dispositivo.");
+    } catch (err) {
+      setSecurityNotice(
+        err instanceof Error ? err.message : "No se pudo activar la biometría."
+      );
+    }
+  };
+
+  const handleLinkGoogleAccount = async () => {
+    try {
+      const token = await requestGoogleCalendarToken(settings.googleClientId || "");
+      const cals = await listWritableGoogleCalendars(token);
+      const primary = cals[0]?.summary || "Cuenta Google autorizada";
+      onUpdateSecurity({
+        ...securityCfg,
+        googleAccountEmail: primary
+      });
+      setSecurityNotice(`Cuenta Google vinculada (${primary}).`);
+    } catch (err) {
+      setSecurityNotice(
+        err instanceof Error ? err.message : "No se pudo vincular la cuenta Google."
+      );
+    }
+  };
 
   const handleSaveAll = () => {
     const next: RepsolSettings = {
@@ -267,6 +339,72 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
         {savedNotice && <p className="note">{savedNotice}</p>}
       </div>
+
+      <div className="card">
+        <h2>Acceso Seguro (Huella / Face ID, Contraseña y Google)</h2>
+        <p className="card-desc">
+          Protege la apertura de la aplicación en este dispositivo. Los ajustes se conservan
+          en claves fijas de almacenamiento local al actualizar.
+        </p>
+
+        <div className="layer-pills" style={{ marginBottom: 10 }}>
+          <button
+            type="button"
+            className={`layer-btn ${securityCfg.enabled ? "is-on" : ""}`}
+            onClick={() =>
+              onUpdateSecurity({ ...securityCfg, enabled: !securityCfg.enabled })
+            }
+          >
+            {securityCfg.enabled ? "🔒 Bloqueo al abrir ACTIVADO" : "🔓 Bloqueo desactivado"}
+          </button>
+        </div>
+
+        <div className="grid-form">
+          <div className="field">
+            <label htmlFor="secNewPass">Establecer o cambiar contraseña</label>
+            <input
+              id="secNewPass"
+              type="password"
+              value={newPassword}
+              onChange={e => setNewPassword(e.target.value)}
+              placeholder="Nueva contraseña (mín. 4 caracteres)"
+            />
+          </div>
+          <div className="field" style={{ justifyContent: "flex-end" }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={handleSavePassword}
+            >
+              Guardar contraseña
+            </button>
+          </div>
+        </div>
+
+        <div className="actions" style={{ marginTop: 10 }}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={handleEnrollBiometrics}
+          >
+            {securityCfg.passkeyCredentialId
+              ? "👆 Huella / Face ID configurada (renovar)"
+              : "👆 Activar Huella / Face ID"}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={handleLinkGoogleAccount}
+          >
+            {securityCfg.googleAccountEmail
+              ? `G Google vinculada (${securityCfg.googleAccountEmail})`
+              : "G Vincular cuenta Google"}
+          </button>
+        </div>
+
+        {securityNotice && <p className="note">{securityNotice}</p>}
+      </div>
+
     </div>
   );
 };

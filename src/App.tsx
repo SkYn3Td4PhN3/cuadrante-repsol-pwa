@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.3.8 - src/App.tsx
+// Cuadrante Repsol PWA - Version: v0.3.9 - src/App.tsx
 import React, { useEffect, useState } from "react";
 import {
   RepsolAlertRule,
@@ -12,6 +12,20 @@ import { AlertsTab } from "./components/AlertsTab";
 import { SettingsTab } from "./components/SettingsTab";
 import { syncRosterToWorker } from "./services/workerClient";
 import {
+  isSessionUnlocked,
+  readSecurityConfig,
+  SecurityLockConfig,
+  setSessionUnlocked,
+  verifyBiometricPasskey,
+  verifyPasswordPbkdf2,
+  writeSecurityConfig
+} from "./services/securityAuth";
+import {
+  listWritableGoogleCalendars,
+  requestGoogleCalendarToken
+} from "./services/googleCalendar";
+import { LockScreen } from "./components/LockScreen";
+import {
   buildRealSeedShifts,
   DEFAULT_REPSOL_RULES,
   DEFAULT_SHIFT_COLORS,
@@ -19,13 +33,45 @@ import {
   MADRID_TZ
 } from "./utils/rosterHelpers";
 
-export const REPSOL_APP_VERSION = "v0.3.8";
+export const REPSOL_APP_VERSION = "v0.3.9";
 
 const STORAGE_KEYS = {
-  SHIFTS: "repsol_pwa_shifts_v038",
-  RULES: "repsol_pwa_rules_v038",
-  SETTINGS: "repsol_pwa_settings_v038"
+  SHIFTS: "repsol_pwa_shifts_v1",
+  RULES: "repsol_pwa_rules_v1",
+  SETTINGS: "repsol_pwa_settings_v1"
 };
+
+function readStorageWithFallback<T>(key: string, fallback: T): T {
+  try {
+    const direct = localStorage.getItem(key);
+    if (direct) return JSON.parse(direct) as T;
+    // Migración automática desde claves anteriores si existen
+    const legacyKeys = [
+      "repsol_pwa_shifts_v038",
+      "repsol_pwa_rules_v038",
+      "repsol_pwa_settings_v038",
+      "repsol_pwa_shifts_v037",
+      "repsol_pwa_rules_v037",
+      "repsol_pwa_settings_v037"
+    ];
+    for (const lk of legacyKeys) {
+      if (
+        (key.includes("shifts") && lk.includes("shifts")) ||
+        (key.includes("rules") && lk.includes("rules")) ||
+        (key.includes("settings") && lk.includes("settings"))
+      ) {
+        const oldRaw = localStorage.getItem(lk);
+        if (oldRaw) {
+          localStorage.setItem(key, oldRaw);
+          return JSON.parse(oldRaw) as T;
+        }
+      }
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 const INITIAL_SETTINGS: RepsolSettings = {
   workerUrl: "",
@@ -55,7 +101,7 @@ export default function App() {
     "shifts" | "calendar" | "alerts" | "settings"
   >("shifts");
   const [shifts, setShifts] = useState<RepsolShift[]>(() =>
-    readStorage<RepsolShift[]>(STORAGE_KEYS.SHIFTS, buildRealSeedShifts())
+    readStorageWithFallback<RepsolShift[]>(STORAGE_KEYS.SHIFTS, buildRealSeedShifts())
   );
   interface UndoEntry {
     shifts: RepsolShift[];
@@ -63,10 +109,10 @@ export default function App() {
   }
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [rules, setRules] = useState<RepsolAlertRule[]>(() =>
-    readStorage<RepsolAlertRule[]>(STORAGE_KEYS.RULES, DEFAULT_REPSOL_RULES)
+    readStorageWithFallback<RepsolAlertRule[]>(STORAGE_KEYS.RULES, DEFAULT_REPSOL_RULES)
   );
   const [settings, setSettings] = useState<RepsolSettings>(() => {
-    const loaded = readStorage<Partial<RepsolSettings>>(STORAGE_KEYS.SETTINGS, {});
+    const loaded = readStorageWithFallback<Partial<RepsolSettings>>(STORAGE_KEYS.SETTINGS, {});
     return {
       ...INITIAL_SETTINGS,
       ...loaded,
@@ -183,6 +229,71 @@ export default function App() {
     setSettings(prev => ({ ...prev, visibility: nextVis }));
   };
 
+  const [securityCfg, setSecurityCfg] = useState<SecurityLockConfig>(() =>
+    readSecurityConfig()
+  );
+  const [unlocked, setUnlocked] = useState<boolean>(() => {
+    const cfg = readSecurityConfig();
+    if (!cfg.enabled) return true;
+    return isSessionUnlocked();
+  });
+
+  const handleUpdateSecurity = (nextCfg: SecurityLockConfig) => {
+    setSecurityCfg(nextCfg);
+    writeSecurityConfig(nextCfg);
+    if (!nextCfg.enabled) {
+      setSessionUnlocked(true);
+      setUnlocked(true);
+    }
+  };
+
+  const handleLockNow = () => {
+    setSessionUnlocked(false);
+    setUnlocked(false);
+  };
+
+  const handleUnlockWithPassword = async (password: string): Promise<boolean> => {
+    const ok = await verifyPasswordPbkdf2(password, securityCfg);
+    if (ok) {
+      setSessionUnlocked(true);
+      setUnlocked(true);
+    }
+    return ok;
+  };
+
+  const handleUnlockWithBiometrics = async (): Promise<boolean> => {
+    if (!securityCfg.passkeyCredentialId) return false;
+    const ok = await verifyBiometricPasskey(securityCfg.passkeyCredentialId);
+    if (ok) {
+      setSessionUnlocked(true);
+      setUnlocked(true);
+    }
+    return ok;
+  };
+
+  const handleUnlockWithGoogle = async (): Promise<boolean> => {
+    const token = await requestGoogleCalendarToken(settings.googleClientId || "");
+    const cals = await listWritableGoogleCalendars(token);
+    if (Array.isArray(cals)) {
+      setSessionUnlocked(true);
+      setUnlocked(true);
+      return true;
+    }
+    return false;
+  };
+
+  if (securityCfg.enabled && !unlocked) {
+    return (
+      <LockScreen
+        config={securityCfg}
+        profileLabel={settings.profileLabel}
+        onUnlockWithPassword={handleUnlockWithPassword}
+        onUnlockWithBiometrics={handleUnlockWithBiometrics}
+        onUnlockWithGoogle={handleUnlockWithGoogle}
+      />
+    );
+  }
+
   return (
     <div className="shell">
       <header className="topbar">
@@ -195,6 +306,16 @@ export default function App() {
             <p className="sub">Calendario · Cambios · Avisos Telegram</p>
           </div>
         </div>
+        {securityCfg.enabled && (
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={handleLockNow}
+            title="Bloquear aplicación"
+          >
+            🔒 Bloquear
+          </button>
+        )}
       </header>
 
       <nav className="tabs" role="tablist">
@@ -272,6 +393,8 @@ export default function App() {
       {activeTab === "settings" && (
         <SettingsTab
           settings={settings}
+          securityCfg={securityCfg}
+          onUpdateSecurity={handleUpdateSecurity}
           onSaveSettings={handleUpdateSettings}
           onResetSampleData={handleLoadSampleData}
         />
