@@ -316,20 +316,22 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
       ? shifts.find(s => s.id === swapTargetId)
       : undefined;
 
-    // Modo cobertura unilateral: ELENA no puede ir -> ADYNA cubre el turno de ELENA,
-    // y el turno original de ADYNA queda marcado como DESCUBIERTO / TACHADO (sin intercambio recíproco).
+    // Modo cobertura unilateral:
+    // - Turno de ADYNA (día 24): solo tachado (struck: true, status: "baja") y observación "Cambiado por DD/MM/YYYY" (o nota personalizada si la hubo).
+    // - Turno de ELENA (día 22): solo tachado como constancia (struck: true, status: "baja") sin copiarle la observación de incidencia.
+    // - Turno nuevo de cobertura de ADYNA (día 22): activo (struck: false, status: "cobertura") con la observación/incidencia introducida.
     const isCoverUnilateral = coverWithAdyna && Boolean(targetSwapShift);
 
     const updatedList = shifts.map(item => {
       if (item.id === editingShift.id) {
         if (isCoverUnilateral && targetSwapShift) {
+          const targetDateEs =
+            targetSwapShift.dateEs || formatDateEs(targetSwapShift.date);
           return {
             ...item,
             struck: true,
             status: "baja" as ShiftStatus,
-            notes:
-              notesInput.trim() ||
-              `DESCUBIERTO · Cubre ${targetSwapShift.dayName} ${targetSwapShift.dateEs || formatDateEs(targetSwapShift.date)} de ${targetSwapShift.ownerLabel}`
+            notes: `Cambiado por ${targetDateEs}`
           };
         }
 
@@ -378,10 +380,8 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
           return {
             ...item,
             struck: true,
-            status: (statusInput === "incidencia" ? "incidencia" : "baja") as ShiftStatus,
-            notes:
-              notesInput.trim() ||
-              `No puede ir ${origOwner} · Cubre ${cleanOwner}`
+            status: "baja" as ShiftStatus,
+            notes: `No puede ir ${origOwner}`
           };
         }
 
@@ -402,21 +402,32 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
     let finalList = updatedList;
 
     if (coverWithAdyna && targetSwapShift) {
+      const customNote = notesInput.trim();
+      const statusNote =
+        statusInput === "incidencia"
+          ? "Incidencia"
+          : statusInput === "baja"
+          ? "Baja"
+          : "Cobertura";
+      const coverNotes = customNote
+        ? `${statusNote} · ${customNote}`
+        : statusNote;
+
       const coverShift: RepsolShift = {
         id: `repsol-cov-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         date: targetSwapShift.date,
         dateEs: targetSwapShift.dateEs || formatDateEs(targetSwapShift.date),
         dayName: targetSwapShift.dayName || getWeekdayNameEs(targetSwapShift.date),
         kind: targetSwapShift.kind,
-        shiftUpper: (targetSwapShift.shiftUpper || `TURNO ${targetSwapShift.kind.toUpperCase()}`).toUpperCase(),
+        shiftUpper: (
+          targetSwapShift.shiftUpper || `TURNO ${targetSwapShift.kind.toUpperCase()}`
+        ).toUpperCase(),
         startTime: targetSwapShift.startTime,
         endTime: targetSwapShift.endTime,
         ownerLabel: cleanOwner,
         status: "cobertura" as ShiftStatus,
         struck: false,
-        notes:
-          notesInput.trim() ||
-          `Cubre a ${targetSwapShift.ownerLabel} (en lugar de ${editingShift.dateEs || formatDateEs(editingShift.date)})`,
+        notes: coverNotes,
         selected: true,
         highlighted: false
       };
@@ -443,7 +454,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
       finalList = [...finalList, coverShift];
     }
 
-        onSaveShifts(finalList, true);
+    onSaveShifts(finalList, true);
     closeModal();
   };
 

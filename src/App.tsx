@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.3.5 - src/App.tsx
+// Cuadrante Repsol PWA - Version: v0.3.6 - src/App.tsx
 import React, { useEffect, useState } from "react";
 import {
   RepsolAlertRule,
@@ -19,12 +19,12 @@ import {
   MADRID_TZ
 } from "./utils/rosterHelpers";
 
-export const REPSOL_APP_VERSION = "v0.3.5";
+export const REPSOL_APP_VERSION = "v0.3.6";
 
 const STORAGE_KEYS = {
-  SHIFTS: "repsol_pwa_shifts_v035",
-  RULES: "repsol_pwa_rules_v035",
-  SETTINGS: "repsol_pwa_settings_v035"
+  SHIFTS: "repsol_pwa_shifts_v036",
+  RULES: "repsol_pwa_rules_v036",
+  SETTINGS: "repsol_pwa_settings_v036"
 };
 
 const INITIAL_SETTINGS: RepsolSettings = {
