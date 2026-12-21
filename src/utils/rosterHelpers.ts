@@ -940,7 +940,7 @@ export function buildDailySummaryItems(
 ): DaySummaryItem[] {
   const targetWorker = String(profileLabel || "ADYNA").trim().toUpperCase();
   const ownShifts = allShifts.filter(
-    s => s.selected !== false && String(s.ownerLabel || "").trim().toUpperCase() === targetWorker
+    s => s.selected !== false && !s.struck && s.status !== "baja" && String(s.ownerLabel || "").trim().toUpperCase() === targetWorker
   );
   const grouped = new Map<string, RepsolShift[]>();
 

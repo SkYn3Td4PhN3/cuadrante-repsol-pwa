@@ -1,5 +1,7 @@
-// Cuadrante Repsol PWA - Version: v0.3.1 - src/types/roster.ts
-export type ShiftKind = "Mañana" | "Tarde" | "Noche" | "Partido" | "Libre" | "Otro";
+// Cuadrante Repsol PWA - Version: v0.3.2 - src/types/roster.ts
+export type ShiftKind = "Mañana" | "Tarde" | "Noche" | "Partido" | "Especial" | "Libre" | "Otro";
+
+export type ShiftStatus = "activo" | "baja" | "incidencia" | "cobertura";
 
 export type DayBadgeType = "TURNO MAÑANA" | "TURNO TARDE" | "TURNO PARTIDO";
 
@@ -29,6 +31,8 @@ export interface RepsolShift {
   endTime: string; // HH:mm
   ownerLabel: string; // Etiqueta neutral para intercambios o compartición
   notes?: string;
+  status?: ShiftStatus;
+  struck?: boolean;
   selected: boolean;
   highlighted?: boolean;
 }

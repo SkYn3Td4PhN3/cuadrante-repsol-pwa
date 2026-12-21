@@ -1,4 +1,4 @@
-/* Cuadrante Repsol PWA - Version: v0.3.1 - src/index.css */
+/* Cuadrante Repsol PWA - Version: v0.3.2 - src/index.css */
 :root {
   --bg: #eef2f6;
   --surface: #ffffff;
@@ -585,4 +585,35 @@ code {
     gap: 3px;
     white-space: nowrap;
   }
+}
+
+.shift-pill-inline.is-struck,
+.cover-dot-pill.is-struck {
+  text-decoration: line-through;
+  opacity: 0.62;
+  background: #fef2f2;
+  border-color: #fca5a5;
+}
+
+.status-tag {
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  text-transform: uppercase;
+}
+
+.status-tag.baja {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.status-tag.incidencia {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.status-tag.cobertura {
+  background: #dbeafe;
+  color: #1e40af;
 }

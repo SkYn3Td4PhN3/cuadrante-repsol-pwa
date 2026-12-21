@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.3.1 - src/components/ShiftsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.3.2 - src/components/ShiftsTab.tsx
 import React, { useMemo, useState } from "react";
 import {
   RepsolShift,
@@ -92,6 +92,8 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
   const [endInput, setEndInput] = useState<string>("14:30");
   const [ownerInput, setOwnerInput] = useState<string>("ADYNA");
   const [notesInput, setNotesInput] = useState<string>("");
+  const [statusInput, setStatusInput] = useState<"activo" | "baja" | "incidencia" | "cobertura">("activo");
+  const [coverWithAdyna, setCoverWithAdyna] = useState<boolean>(false);
   const [swapTargetId, setSwapTargetId] = useState<string>("");
   const [importStatus, setImportStatus] = useState<string>("");
 
@@ -157,6 +159,11 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
       const list = map.get(iso) || [];
       list.push(s);
       map.set(iso, list);
+    }
+    const rank = (k: string) =>
+      k === "Mañana" ? 1 : k === "Partido" ? 2 : k === "Tarde" ? 3 : 4;
+    for (const [, list] of map.entries()) {
+      list.sort((a, b) => rank(a.kind) - rank(b.kind) || String(a.startTime).localeCompare(String(b.startTime)));
     }
     return map;
   }, [filteredShifts]);
@@ -241,6 +248,8 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
     setEndInput(shift.endTime || "14:30");
     setOwnerInput((shift.ownerLabel || profileLabel || "ADYNA").toUpperCase());
     setNotesInput(shift.notes || "");
+    setStatusInput(shift.struck ? "baja" : (shift.status || "activo"));
+    setCoverWithAdyna(false);
     if (focusSwap) {
       const firstCand = upcomingShiftsList.find(c => c.id !== shift.id);
       setSwapTargetId(firstCand ? firstCand.id : "");
@@ -298,6 +307,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
 
     if (!editingShift) return;
 
+    const isStruckStatus = statusInput === "baja" || coverWithAdyna;
     const updatedList = shifts.map(item => {
       if (item.id !== editingShift.id) return item;
       if (swapTargetId) {
@@ -307,9 +317,21 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
           return {
             ...item,
             ownerLabel: partnerOwner,
+            status: "cobertura" as const,
             notes: notesInput.trim() || `Cambio con ${cleanOwner}`
           };
         }
+      }
+      if (coverWithAdyna) {
+        const origOwner = (item.ownerLabel || "COMPAÑERA").toUpperCase();
+        return {
+          ...item,
+          struck: true,
+          status: (statusInput === "incidencia" ? "incidencia" : "baja") as const,
+          notes:
+            notesInput.trim() ||
+            `Baja/Incidencia ${origOwner} · Cubre ${cleanOwner}`
+        };
       }
       return {
         ...item,
@@ -320,17 +342,20 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
         shiftUpper: upperShift,
         startTime: startInput || item.startTime,
         endTime: endInput || item.endTime,
-        ownerLabel: cleanOwner,
+        ownerLabel: isStruckStatus ? (item.ownerLabel || cleanOwner) : cleanOwner,
+        status: statusInput,
+        struck: statusInput === "baja",
         notes: notesInput.trim() || undefined
       };
     });
 
-    const finalList = swapTargetId
+    let finalList = swapTargetId
       ? updatedList.map(item => {
           if (item.id !== swapTargetId) return item;
           return {
             ...item,
             ownerLabel: cleanOwner,
+            status: "cobertura" as const,
             notes:
               notesInput.trim() ||
               `Cambio con ${editingShift.dateEs || formatDateEs(editingShift.date)}`,
@@ -338,6 +363,28 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
           };
         })
       : updatedList;
+
+    if (coverWithAdyna && !swapTargetId) {
+      const coverShift: RepsolShift = {
+        id: `repsol-cov-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        date: cleanDate,
+        dateEs: formatDateEs(cleanDate),
+        dayName: getWeekdayNameEs(cleanDate),
+        kind: resolvedKind,
+        shiftUpper: upperShift,
+        startTime: startInput || (resolvedKind === "Mañana" ? "06:30" : "14:30"),
+        endTime: endInput || (resolvedKind === "Mañana" ? "14:30" : "22:30"),
+        ownerLabel: cleanOwner,
+        status: "cobertura",
+        struck: false,
+        notes:
+          notesInput.trim() ||
+          `Cubre a ${editingShift.ownerLabel} (${editingShift.shiftUpper || editingShift.kind})`,
+        selected: true,
+        highlighted: false
+      };
+      finalList = [...finalList, coverShift];
+    }
 
     onSaveShifts(finalList, true);
     closeModal();
@@ -517,7 +564,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                       return (
                         <span
                           key={sh.id}
-                          className="cover-dot-pill"
+                          className={`cover-dot-pill ${sh.struck || sh.status === "baja" ? "is-struck" : ""}`}
                           style={{ borderColor: chipColor }}
                           title={`${sh.ownerLabel} · ${sh.shiftUpper}`}
                         >
@@ -546,7 +593,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                       return (
                         <span
                           key={sh.id}
-                          className="shift-pill-inline"
+                          className={`shift-pill-inline ${sh.struck || sh.status === "baja" ? "is-struck" : ""}`}
                           style={{ borderLeftColor: chipColor }}
                           title={`${sh.ownerLabel} · ${sh.shiftUpper} (${sh.startTime}-${sh.endTime})`}
                         >
@@ -756,6 +803,22 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                     const nextKind = e.target.value as ShiftKind;
                     setKindInput(nextKind);
                     setShiftUpperInput(`TURNO ${nextKind.toUpperCase()}`);
+                    if (nextKind === "Mañana") {
+                      setStartInput("06:30");
+                      setEndInput("14:30");
+                    } else if (nextKind === "Tarde") {
+                      setStartInput("14:30");
+                      setEndInput("22:30");
+                    } else if (nextKind === "Partido") {
+                      setStartInput("08:00");
+                      setEndInput("14:00");
+                    } else if (nextKind === "Especial") {
+                      setStartInput("14:30");
+                      setEndInput("20:00");
+                    } else if (nextKind === "Noche") {
+                      setStartInput("22:00");
+                      setEndInput("06:30");
+                    }
                   }}
                 >
                   {SHIFT_KINDS.map(k => (
@@ -803,16 +866,56 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
               </div>
             </div>
 
-            <div className="field" style={{ marginTop: 8 }}>
-              <label htmlFor="repsolModalNotes">Observaciones / Motivo</label>
-              <input
-                id="repsolModalNotes"
-                type="text"
-                value={notesInput}
-                onChange={e => setNotesInput(e.target.value)}
-                placeholder="Ej: Cambio de turno..."
-              />
+            <div className="grid-form" style={{ marginTop: 8 }}>
+              <div className="field">
+                <label htmlFor="repsolModalStatus">Estado / Constancia</label>
+                <select
+                  id="repsolModalStatus"
+                  value={statusInput}
+                  onChange={e =>
+                    setStatusInput(
+                      e.target.value as "activo" | "baja" | "incidencia" | "cobertura"
+                    )
+                  }
+                >
+                  <option value="activo">Activo</option>
+                  <option value="cobertura">Cobertura</option>
+                  <option value="incidencia">Incidencia (constancia)</option>
+                  <option value="baja">Baja / Tachado (constancia)</option>
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="repsolModalNotes">Observaciones / Motivo</label>
+                <input
+                  id="repsolModalNotes"
+                  type="text"
+                  value={notesInput}
+                  onChange={e => setNotesInput(e.target.value)}
+                  placeholder="Ej: Baja Elena · Cubre Adyna..."
+                />
+              </div>
             </div>
+
+            {!isNewModal && editingShift && (
+              <label
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  marginTop: 8,
+                  fontSize: "0.82rem",
+                  fontWeight: 600,
+                  cursor: "pointer"
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={coverWithAdyna}
+                  onChange={e => setCoverWithAdyna(e.target.checked)}
+                />
+                Cubrir este turno sin intercambio real (tacha a {editingShift.ownerLabel} y coloca a {ownerInput || "ADYNA"} en su franja)
+              </label>
+            )}
 
             {!isNewModal && editingShift && (
               <div className="field" style={{ marginTop: 8 }}>

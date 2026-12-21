@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.3.1 - src/components/CalendarTab.tsx
+// Cuadrante Repsol PWA - Version: v0.3.2 - src/components/CalendarTab.tsx
 import React, { useEffect, useMemo, useState } from "react";
 import { RepsolSettings, RepsolShift } from "../types/roster";
 import {
