@@ -134,12 +134,13 @@ export async function pullRosterFromWorker(
   }
   const params = new URLSearchParams();
   if (chatId) params.set("chat_id", chatId.trim());
-  const endpoint = `${base}/api/state${params.toString() ? `?${params.toString()}` : ""}`;
+  const cleanBase = cleanWorkerEndpoint(base);
+  const endpoint = `${cleanBase}/api/state${params.toString() ? `?${params.toString()}` : ""}`;
   try {
     const res = await fetch(endpoint, {
       method: "GET",
       headers: {
-        ...(syncSecret ? { "X-Sync-Secret": syncSecret.trim() } : {})
+        ...(syncSecret ? { Authorization: `Bearer ${syncSecret.trim()}`, "X-Sync-Secret": syncSecret.trim() } : {})
       }
     });
     if (!res.ok) {

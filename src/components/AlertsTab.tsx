@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.3.14 - src/components/AlertsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.3.15 - src/components/AlertsTab.tsx
 import React, { useMemo, useState } from "react";
 import {
   AlertChatTarget,

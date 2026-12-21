@@ -1,5 +1,5 @@
-// Cuadrante Repsol PWA - Version: v0.3.14 - src/App.tsx
-import React, { useEffect, useState } from "react";
+// Cuadrante Repsol PWA - Version: v0.3.15 - src/App.tsx
+import React, { useEffect, useRef, useState } from "react";
 import {
   RepsolAlertRule,
   RepsolSettings,
@@ -33,7 +33,7 @@ import {
   MADRID_TZ
 } from "./utils/rosterHelpers";
 
-export const REPSOL_APP_VERSION = "v0.3.14";
+export const REPSOL_APP_VERSION = "v0.3.15";
 
 const STORAGE_KEYS = {
   SHIFTS: "repsol_pwa_shifts_v1",
@@ -121,6 +121,7 @@ export default function App() {
     };
   });
   const [bannerNote, setBannerNote] = useState<string>("");
+  const autoPulledRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -137,6 +138,14 @@ export default function App() {
       // Ignorar errores de cuota de almacenamiento local
     }
   }, [rules]);
+
+  useEffect(() => {
+    if (autoPulledRef.current) return;
+    if (settings.workerUrl && settings.workerUrl.trim()) {
+      autoPulledRef.current = true;
+      handlePullFromWorker(true).catch(() => {});
+    }
+  }, [settings.workerUrl]);
 
   useEffect(() => {
     try {
@@ -159,7 +168,7 @@ export default function App() {
     setUndoStack(prev => [...prev.slice(-19), { shifts, changedIds: Array.from(changedIds) }]);
     setShifts(nextShifts);
     if (shouldSyncCloud && settings.workerUrl && settings.chatId1) {
-      syncRosterToWorker(settings, nextShifts, rules, "sync")
+      syncRosterToWorker(settings, nextShifts.filter(s => !s.struck && s.status !== "baja"), rules, "sync")
         .then(res => {
           setBannerNote(res.message);
         })
@@ -285,7 +294,7 @@ export default function App() {
   const handlePullFromWorker = async (silent = false) => {
     const res = await pullRosterFromWorker(
       settings.workerUrl || "",
-      "",
+      settings.apiSecret || "",
       settings.chatId1 || ""
     );
     if (!res.ok) {
