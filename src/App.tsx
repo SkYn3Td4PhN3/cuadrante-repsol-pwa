@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.3.15 - src/App.tsx
+// Cuadrante Repsol PWA - Version: v0.3.16 - src/App.tsx
 import React, { useEffect, useRef, useState } from "react";
 import {
   RepsolAlertRule,
@@ -18,6 +18,8 @@ import {
   setSessionUnlocked,
   verifyBiometricPasskey,
   verifyPasswordPbkdf2,
+  createEncryptedBackupJson,
+  restoreEncryptedBackupJson,
   writeSecurityConfig
 } from "./services/securityAuth";
 import {
@@ -33,7 +35,7 @@ import {
   MADRID_TZ
 } from "./utils/rosterHelpers";
 
-export const REPSOL_APP_VERSION = "v0.3.15";
+export const REPSOL_APP_VERSION = "v0.3.16";
 
 const STORAGE_KEYS = {
   SHIFTS: "repsol_pwa_shifts_v1",
@@ -291,6 +293,53 @@ export default function App() {
     return false;
   };
 
+
+  const handleExportEncryptedBackup = async (passphrase: string): Promise<string> => {
+    const payload = {
+      shifts,
+      rules,
+      settings,
+      exportedAt: new Date().toISOString()
+    };
+    const jsonText = await createEncryptedBackupJson(payload, passphrase);
+    const blob = new Blob([jsonText], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `cuadrante-repsol-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    return "Backup cifrado descargado correctamente.";
+  };
+
+  const handleImportEncryptedBackup = async (
+    rawJson: string,
+    passphrase: string
+  ): Promise<string> => {
+    const parsed = await restoreEncryptedBackupJson<{
+      shifts?: RepsolShift[];
+      rules?: RepsolAlertRule[];
+      settings?: Partial<RepsolSettings>;
+    }>(rawJson, passphrase);
+    if (Array.isArray(parsed.shifts)) {
+      setUndoStack(prev => [...prev.slice(-19), { shifts, changedIds: [] }]);
+      setShifts(parsed.shifts);
+    }
+    if (Array.isArray(parsed.rules)) {
+      setRules(parsed.rules);
+    }
+    if (parsed.settings && typeof parsed.settings === "object") {
+      setSettings(prev => ({
+        ...prev,
+        ...parsed.settings,
+        colors: { ...prev.colors, ...(parsed.settings?.colors || {}) },
+        visibility: { ...prev.visibility, ...(parsed.settings?.visibility || {}) }
+      }));
+    }
+    setBannerNote("Backup cifrado restaurado: turnos, reglas y ajustes actualizados.");
+    return "Backup cifrado restaurado correctamente.";
+  };
+
   const handlePullFromWorker = async (silent = false) => {
     const res = await pullRosterFromWorker(
       settings.workerUrl || "",
@@ -446,6 +495,8 @@ export default function App() {
           onUpdateSecurity={handleUpdateSecurity}
           onSaveSettings={handleUpdateSettings}
           onPullFromWorker={() => handlePullFromWorker(false)}
+          onExportEncryptedBackup={handleExportEncryptedBackup}
+          onImportEncryptedBackup={handleImportEncryptedBackup}
           onResetSampleData={handleLoadSampleData}
         />
       )}

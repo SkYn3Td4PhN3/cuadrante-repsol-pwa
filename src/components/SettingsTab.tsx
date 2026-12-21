@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.3.15 - src/components/SettingsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.3.16 - src/components/SettingsTab.tsx
 import React, { useEffect, useState } from "react";
 import {
   RepsolSettings,
@@ -23,6 +23,8 @@ interface SettingsTabProps {
   onSaveSettings: (nextSettings: RepsolSettings, syncNow?: boolean) => void;
   onResetSampleData: () => void;
   onPullFromWorker?: () => void;
+  onExportEncryptedBackup?: (passphrase: string) => Promise<string>;
+  onImportEncryptedBackup?: (rawJson: string, passphrase: string) => Promise<string>;
 }
 
 const COLOR_SWATCHES = [
@@ -42,7 +44,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   onUpdateSecurity,
   onSaveSettings,
   onResetSampleData,
-  onPullFromWorker
+  onPullFromWorker,
+  onExportEncryptedBackup,
+  onImportEncryptedBackup
 }) => {
   const [workerUrl, setWorkerUrl] = useState<string>(settings.workerUrl || "");
   const [apiSecret, setApiSecret] = useState<string>(settings.apiSecret || "");
@@ -61,6 +65,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [savedNotice, setSavedNotice] = useState<string>("");
   const [newPassword, setNewPassword] = useState<string>("");
   const [securityNotice, setSecurityNotice] = useState<string>("");
+  const [backupPassphrase, setBackupPassphrase] = useState<string>("");
+  const [backupNotice, setBackupNotice] = useState<string>("");
 
   useEffect(() => {
     setWorkerUrl(settings.workerUrl || "");
@@ -340,6 +346,69 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         </div>
 
         {savedNotice && <p className="note">{savedNotice}</p>}
+      </div>
+
+
+      <div className="card">
+        <h2>Backup Cifrado (AES-256) · Pasar entre PC, Fold y iPhone</h2>
+        <p className="card-desc">
+          Exporta turnos, reglas y ajustes en un archivo cifrado con contraseña (independiente del dispositivo)
+          y restáuralo en cualquier otro móvil o navegador.
+        </p>
+        <div className="grid-form">
+          <div className="field">
+            <label htmlFor="backupPassInput">Contraseña del backup</label>
+            <input
+              id="backupPassInput"
+              type="password"
+              value={backupPassphrase}
+              onChange={e => setBackupPassphrase(e.target.value)}
+              placeholder="Mínimo 4 caracteres"
+            />
+          </div>
+        </div>
+        <div className="actions" style={{ marginTop: 10 }}>
+          {onExportEncryptedBackup && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={async () => {
+                try {
+                  setBackupNotice(await onExportEncryptedBackup(backupPassphrase));
+                } catch (err) {
+                  setBackupNotice(err instanceof Error ? err.message : "Error al exportar backup.");
+                }
+              }}
+            >
+              Descargar backup cifrado
+            </button>
+          )}
+          {onImportEncryptedBackup && (
+            <label className="btn btn-accent btn-sm" style={{ cursor: "pointer" }}>
+              Restaurar backup cifrado
+              <input
+                type="file"
+                accept=".json,application/json"
+                style={{ display: "none" }}
+                onChange={async e => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    const text = await file.text();
+                    setBackupNotice(await onImportEncryptedBackup(text, backupPassphrase));
+                  } catch (err) {
+                    setBackupNotice(
+                      err instanceof Error ? err.message : "Contraseña incorrecta o archivo no válido."
+                    );
+                  } finally {
+                    e.target.value = "";
+                  }
+                }}
+              />
+            </label>
+          )}
+        </div>
+        {backupNotice && <p className="note">{backupNotice}</p>}
       </div>
 
       <div className="card">

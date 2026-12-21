@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.3.15 - src/components/AlertsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.3.16 - src/components/AlertsTab.tsx
 import React, { useMemo, useState } from "react";
 import {
   AlertChatTarget,
@@ -84,6 +84,8 @@ export const AlertsTab: React.FC<AlertsTabProps> = ({
       .filter(
         s =>
           s.selected !== false &&
+          !s.struck &&
+          s.status !== "baja" &&
           !isShiftPastInMadrid(s, nowInfo) &&
           String(s.ownerLabel || "")
             .trim()
@@ -107,7 +109,8 @@ export const AlertsTab: React.FC<AlertsTabProps> = ({
         ? "Enviando mensaje de prueba por Telegram..."
         : "Sincronizando turnos y reglas con la nube..."
     );
-    const res = await syncRosterToWorker(settings, shifts, rules, mode);
+    const activeShiftsForCloud = shifts.filter(s => !s.struck && s.status !== "baja");
+    const res = await syncRosterToWorker(settings, activeShiftsForCloud, rules, mode);
     setStatusMsg(res.message);
     setBusy(false);
   };
