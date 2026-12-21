@@ -97,6 +97,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
   const [endInput, setEndInput] = useState<string>("14:30");
   const [ownerInput, setOwnerInput] = useState<string>("ADYNA");
   const [notesInput, setNotesInput] = useState<string>("");
+  const [targetNotesInput, setTargetNotesInput] = useState<string>("");
   const [statusInput, setStatusInput] = useState<"activo" | "baja" | "incidencia" | "cobertura">("activo");
   const [coverWithAdyna, setCoverWithAdyna] = useState<boolean>(false);
   const [swapTargetId, setSwapTargetId] = useState<string>("");
@@ -253,6 +254,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
     setEndInput(shift.endTime || "14:30");
     setOwnerInput((shift.ownerLabel || profileLabel || "ADYNA").toUpperCase());
     setNotesInput(shift.notes || "");
+    setTargetNotesInput("");
     setStatusInput(shift.struck ? "baja" : (shift.status || "activo"));
     setCoverWithAdyna(false);
     if (focusSwap) {
@@ -273,6 +275,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
     setEndInput("14:30");
     setOwnerInput((profileLabel || "ADYNA").toUpperCase());
     setNotesInput("");
+    setTargetNotesInput("");
     setSwapTargetId("");
   };
 
@@ -316,11 +319,13 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
       ? shifts.find(s => s.id === swapTargetId)
       : undefined;
 
-    // Modo cobertura unilateral:
-    // - Turno de ADYNA (día 24): solo tachado (struck: true, status: "baja") y observación "Cambiado por DD/MM/YYYY" (o nota personalizada si la hubo).
-    // - Turno de ELENA (día 22): solo tachado como constancia (struck: true, status: "baja") sin copiarle la observación de incidencia.
-    // - Turno nuevo de cobertura de ADYNA (día 22): activo (struck: false, status: "cobertura") con la observación/incidencia introducida.
+    // Modo cobertura unilateral y cambios:
+    // - Turno original (ej. día 24): usa notesInput si se rellena, o "Cambiado por DD/MM/YYYY" por defecto.
+    // - Turno destino/compañera (ej. día 22): usa targetNotesInput si se rellena, o "No puede ir ..." por defecto.
+    // - Turno nuevo de cobertura de ADYNA: usa targetNotesInput o notesInput / estado para reflejar la incidencia.
     const isCoverUnilateral = coverWithAdyna && Boolean(targetSwapShift);
+    const origNoteText = notesInput.trim();
+    const targetNoteText = targetNotesInput.trim();
 
     const updatedList = shifts.map(item => {
       if (item.id === editingShift.id) {
@@ -331,7 +336,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
             ...item,
             struck: true,
             status: "baja" as ShiftStatus,
-            notes: `Cambiado por ${targetDateEs}`
+            notes: origNoteText || `Cambiado por ${targetDateEs}`
           };
         }
 
@@ -341,7 +346,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
             ...item,
             ownerLabel: partnerOwner,
             status: "cobertura" as ShiftStatus,
-            notes: notesInput.trim() || `Cambio con ${cleanOwner}`
+            notes: origNoteText || `Cambio con ${cleanOwner}`
           };
         }
 
@@ -351,9 +356,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
             ...item,
             struck: true,
             status: (statusInput === "incidencia" ? "incidencia" : "baja") as ShiftStatus,
-            notes:
-              notesInput.trim() ||
-              `Baja/Incidencia ${origOwner} · Cubre ${cleanOwner}`
+            notes: origNoteText || `Baja/Incidencia ${origOwner} · Cubre ${cleanOwner}`
           };
         }
 
@@ -370,7 +373,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
           ownerLabel: isStruckStatus ? (item.ownerLabel || cleanOwner) : cleanOwner,
           status: statusInput,
           struck: statusInput === "baja",
-          notes: notesInput.trim() || undefined
+          notes: origNoteText || undefined
         };
       }
 
@@ -381,7 +384,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
             ...item,
             struck: true,
             status: "baja" as ShiftStatus,
-            notes: `No puede ir ${origOwner}`
+            notes: targetNoteText || `No puede ir ${origOwner}`
           };
         }
 
@@ -390,7 +393,8 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
           ownerLabel: cleanOwner,
           status: "cobertura" as ShiftStatus,
           notes:
-            notesInput.trim() ||
+            targetNoteText ||
+            origNoteText ||
             `Cambio con ${editingShift.dateEs || formatDateEs(editingShift.date)}`,
           selected: true
         };
@@ -402,15 +406,16 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
     let finalList = updatedList;
 
     if (coverWithAdyna && targetSwapShift) {
-      const customNote = notesInput.trim();
       const statusNote =
         statusInput === "incidencia"
           ? "Incidencia"
           : statusInput === "baja"
           ? "Baja"
           : "Cobertura";
-      const coverNotes = customNote
-        ? `${statusNote} · ${customNote}`
+      const coverNotes = targetNoteText
+        ? `${statusNote} · ${targetNoteText}`
+        : origNoteText
+        ? `${statusNote} · ${origNoteText}`
         : statusNote;
 
       const coverShift: RepsolShift = {
@@ -446,7 +451,8 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
         status: "cobertura" as ShiftStatus,
         struck: false,
         notes:
-          notesInput.trim() ||
+          targetNoteText ||
+          origNoteText ||
           `Cubre a ${editingShift.ownerLabel} (${editingShift.shiftUpper || editingShift.kind})`,
         selected: true,
         highlighted: false
@@ -542,6 +548,15 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
             >
               + Nuevo
             </button>
+            {upcomingShiftsList.length >= 2 && (
+              <button
+                type="button"
+                className="btn btn-accent btn-sm"
+                onClick={() => openEditModal(upcomingShiftsList[0], true)}
+              >
+                ⇄ Cambio
+              </button>
+            )}
             {canUndo && onUndoShifts && (
               <button
                 type="button"
@@ -550,15 +565,6 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                 title="Deshacer el último cambio o cobertura"
               >
                 ↩ Deshacer
-              </button>
-            )}
-            {upcomingShiftsList.length >= 2 && (
-              <button
-                type="button"
-                className="btn btn-accent btn-sm"
-                onClick={() => openEditModal(upcomingShiftsList[0], true)}
-              >
-                ⇄ Cambio
               </button>
             )}
             <button
@@ -744,13 +750,25 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                       )}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => openEditModal(sh, true)}
-                  >
-                    ⇄ Cambio
-                  </button>
+                  <div className="actions-inline">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => openEditModal(sh, true)}
+                    >
+                      ⇄ Cambio
+                    </button>
+                    {canUndo && onUndoShifts && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={onUndoShifts}
+                        title="Deshacer el último cambio"
+                      >
+                        ↩ Deshacer
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })
@@ -1018,6 +1036,20 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                     </option>
                   ))}
                 </select>
+                {swapTargetId && (
+                  <div className="field" style={{ marginTop: 8 }}>
+                    <label htmlFor="repsolTargetNotes">
+                      Incidencia / Observación del turno cambiado o cobertura
+                    </label>
+                    <input
+                      id="repsolTargetNotes"
+                      type="text"
+                      value={targetNotesInput}
+                      onChange={e => setTargetNotesInput(e.target.value)}
+                      placeholder="Ej: Incidencia Elena · Cubre Adyna..."
+                    />
+                  </div>
+                )}
               </div>
             )}
 
