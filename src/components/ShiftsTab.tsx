@@ -26,6 +26,8 @@ interface ShiftsTabProps {
   profileLabel: string;
   colors: ShiftColorPalette;
   visibility: RosterVisibilityPrefs;
+  canUndo?: boolean;
+  onUndoShifts?: () => void;
   onUpdateVisibility: (nextVis: RosterVisibilityPrefs) => void;
   onSaveShifts: (nextShifts: RepsolShift[], shouldSyncCloud: boolean) => void;
   onImportShifts: (imported: RepsolShift[]) => void;
@@ -63,6 +65,8 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
   profileLabel,
   colors,
   visibility,
+  canUndo = false,
+  onUndoShifts,
   onUpdateVisibility,
   onSaveShifts,
   onImportShifts,
@@ -527,6 +531,16 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
             >
               + Nuevo
             </button>
+            {canUndo && onUndoShifts && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={onUndoShifts}
+                title="Deshacer el último cambio o cobertura"
+              >
+                ↩ Deshacer
+              </button>
+            )}
             {upcomingShiftsList.length >= 2 && (
               <button
                 type="button"
@@ -695,8 +709,12 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
           ) : (
             selectedDayShifts.map(sh => {
               const chipColor = getShiftColorHex(sh, profileLabel, colors);
+              const isStruck = Boolean(sh.struck || sh.status === "baja");
               return (
-                <div key={sh.id} className="day-detail-item">
+                <div
+                  key={sh.id}
+                  className={`day-detail-item ${isStruck ? "is-struck" : ""}`.trim()}
+                >
                   <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
                     <span
                       className="dot-sm"
@@ -1003,6 +1021,18 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                   onClick={() => handleDeleteShift(editingShift.id)}
                 >
                   Eliminar
+                </button>
+              )}
+              {canUndo && onUndoShifts && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    onUndoShifts();
+                    closeModal();
+                  }}
+                >
+                  ↩ Deshacer último
                 </button>
               )}
               <button

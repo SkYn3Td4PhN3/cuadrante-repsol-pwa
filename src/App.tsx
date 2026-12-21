@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.3.4 - src/App.tsx
+// Cuadrante Repsol PWA - Version: v0.3.5 - src/App.tsx
 import React, { useEffect, useState } from "react";
 import {
   RepsolAlertRule,
@@ -19,12 +19,12 @@ import {
   MADRID_TZ
 } from "./utils/rosterHelpers";
 
-export const REPSOL_APP_VERSION = "v0.3.4";
+export const REPSOL_APP_VERSION = "v0.3.5";
 
 const STORAGE_KEYS = {
-  SHIFTS: "repsol_pwa_shifts_v034",
-  RULES: "repsol_pwa_rules_v034",
-  SETTINGS: "repsol_pwa_settings_v034"
+  SHIFTS: "repsol_pwa_shifts_v035",
+  RULES: "repsol_pwa_rules_v035",
+  SETTINGS: "repsol_pwa_settings_v035"
 };
 
 const INITIAL_SETTINGS: RepsolSettings = {
@@ -57,6 +57,7 @@ export default function App() {
   const [shifts, setShifts] = useState<RepsolShift[]>(() =>
     readStorage<RepsolShift[]>(STORAGE_KEYS.SHIFTS, buildRealSeedShifts())
   );
+  const [undoStack, setUndoStack] = useState<RepsolShift[][]>([]);
   const [rules, setRules] = useState<RepsolAlertRule[]>(() =>
     readStorage<RepsolAlertRule[]>(STORAGE_KEYS.RULES, DEFAULT_REPSOL_RULES)
   );
@@ -96,6 +97,7 @@ export default function App() {
   }, [settings]);
 
   const handleSaveShifts = (nextShifts: RepsolShift[], shouldSyncCloud: boolean) => {
+    setUndoStack(prev => [...prev.slice(-19), shifts]);
     setShifts(nextShifts);
     if (shouldSyncCloud && settings.workerUrl && settings.chatId1) {
       syncRosterToWorker(settings, nextShifts, rules, "sync")
@@ -121,16 +123,29 @@ export default function App() {
       byKey.set(key, item);
     }
     const merged = Array.from(byKey.values());
+    setUndoStack(prev => [...prev.slice(-19), shifts]);
     setShifts(merged);
     setBannerNote(`Cuadrante actualizado (${merged.length} turnos en total).`);
   };
 
   const handleLoadSampleData = () => {
     const sample = buildRealSeedShifts();
+    setUndoStack(prev => [...prev.slice(-19), shifts]);
     setShifts(sample);
     setBannerNote(
-      "Cargados los 211 turnos reales del cuadrante (23/11/2026 - 16/05/2027)."
+      "Cargados los turnos reales del cuadrante (23/11/2026 - 16/05/2027)."
     );
+  };
+
+  const handleUndoShifts = () => {
+    if (undoStack.length === 0) return;
+    const previous = undoStack[undoStack.length - 1];
+    setUndoStack(prev => prev.slice(0, -1));
+    setShifts(previous);
+    setBannerNote("Último cambio deshecho.");
+    if (settings.workerUrl && settings.chatId1) {
+      syncRosterToWorker(settings, previous, rules, "sync").catch(() => {});
+    }
   };
 
   const handleUpdateRules = (nextRules: RepsolAlertRule[]) => {
@@ -213,6 +228,8 @@ export default function App() {
           profileLabel={settings.profileLabel}
           colors={settings.colors}
           visibility={settings.visibility}
+          canUndo={undoStack.length > 0}
+          onUndoShifts={handleUndoShifts}
           onUpdateVisibility={handleUpdateVisibility}
           onSaveShifts={handleSaveShifts}
           onImportShifts={handleImportShifts}

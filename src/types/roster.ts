@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.3.4 - src/types/roster.ts
+// Cuadrante Repsol PWA - Version: v0.3.5 - src/types/roster.ts
 export type ShiftKind = "Mañana" | "Tarde" | "Noche" | "Partido" | "Especial" | "Libre" | "Otro";
 
 export type ShiftStatus = "activo" | "baja" | "incidencia" | "cobertura";
