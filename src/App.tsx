@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.2.9 - src/App.tsx
+// Cuadrante Repsol PWA - Version: v0.3.1 - src/App.tsx
 import React, { useEffect, useState } from "react";
 import {
   RepsolAlertRule,
@@ -19,12 +19,12 @@ import {
   MADRID_TZ
 } from "./utils/rosterHelpers";
 
-export const REPSOL_APP_VERSION = "v0.2.9";
+export const REPSOL_APP_VERSION = "v0.3.1";
 
 const STORAGE_KEYS = {
-  SHIFTS: "repsol_pwa_shifts_v029",
-  RULES: "repsol_pwa_rules_v029",
-  SETTINGS: "repsol_pwa_settings_v029"
+  SHIFTS: "repsol_pwa_shifts_v031",
+  RULES: "repsol_pwa_rules_v031",
+  SETTINGS: "repsol_pwa_settings_v031"
 };
 
 const INITIAL_SETTINGS: RepsolSettings = {
@@ -129,7 +129,7 @@ export default function App() {
     const sample = buildRealSeedShifts();
     setShifts(sample);
     setBannerNote(
-      "Cargados los 211 turnos reales del cuadrante (23/11/2026 - 17/01/2027)."
+      "Cargados los 211 turnos reales del cuadrante (23/11/2026 - 16/05/2027)."
     );
   };
 

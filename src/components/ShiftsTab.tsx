@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.2.9 - src/components/ShiftsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.3.1 - src/components/ShiftsTab.tsx
 import React, { useMemo, useState } from "react";
 import {
   RepsolShift,

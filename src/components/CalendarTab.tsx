@@ -1,14 +1,18 @@
-// Cuadrante Repsol PWA - Version: v0.2.9 - src/components/CalendarTab.tsx
+// Cuadrante Repsol PWA - Version: v0.3.1 - src/components/CalendarTab.tsx
 import React, { useEffect, useMemo, useState } from "react";
 import { RepsolSettings, RepsolShift } from "../types/roster";
 import {
   createGoogleCalendar,
   GoogleCalEntry,
   listWritableGoogleCalendars,
+  pushDayBadgeAdditiveToGoogle,
   pushShiftsAdditiveToGoogle,
   requestGoogleCalendarToken
 } from "../services/googleCalendar";
-import { buildSingleCalendarWithDayBadgesIcs } from "../utils/rosterHelpers";
+import {
+  buildDailySummaryItems,
+  buildSingleCalendarWithDayBadgesIcs
+} from "../utils/rosterHelpers";
 
 interface CalendarTabProps {
   shifts: RepsolShift[];
@@ -137,8 +141,24 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
       }
       const list = activeShifts.length > 0 ? activeShifts : shifts;
       const result = await pushShiftsAdditiveToGoogle(token, targetId, list);
+      const dayBadges = buildDailySummaryItems(
+        list,
+        settings.profileLabel || "ADYNA",
+        settings.colors
+      );
+      let badgesAdded = 0;
+      for (const b of dayBadges) {
+        const ok = await pushDayBadgeAdditiveToGoogle(
+          token,
+          targetId,
+          b.date,
+          b.badgeType,
+          b.detail
+        );
+        if (ok) badgesAdded += 1;
+      }
       setStatusMsg(
-        `Listo sin duplicados: ${result.added} añadidos, ${result.skipped} ya existentes respetados.`
+        `Listo sin duplicados: ${result.added} turnos añadidos (${result.skipped} ya existentes) y ${badgesAdded} marcas diarias (MAÑANA/TARDE/PARTIDO).`
       );
     } catch (err) {
       setStatusMsg(
