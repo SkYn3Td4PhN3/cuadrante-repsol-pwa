@@ -4,7 +4,8 @@ import {
   RepsolShift,
   RosterVisibilityPrefs,
   ShiftColorPalette,
-  ShiftKind
+  ShiftKind,
+  ShiftStatus
 } from "../types/roster";
 import {
   buildDailySummaryItems,
@@ -327,7 +328,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
         return {
           ...item,
           struck: true,
-          status: (statusInput === "incidencia" ? "incidencia" : "baja") as const,
+          status: (statusInput === "incidencia" ? "incidencia" : "baja") as ShiftStatus,
           notes:
             notesInput.trim() ||
             `Baja/Incidencia ${origOwner} · Cubre ${cleanOwner}`
