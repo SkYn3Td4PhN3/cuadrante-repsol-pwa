@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.3.10 - src/components/SettingsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.3.11 - src/components/SettingsTab.tsx
 import React, { useEffect, useState } from "react";
 import {
   RepsolSettings,
@@ -22,6 +22,7 @@ interface SettingsTabProps {
   onUpdateSecurity: (nextCfg: SecurityLockConfig) => void;
   onSaveSettings: (nextSettings: RepsolSettings, syncNow?: boolean) => void;
   onResetSampleData: () => void;
+  onPullFromWorker?: () => void;
 }
 
 const COLOR_SWATCHES = [
@@ -402,7 +403,18 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           </button>
         </div>
 
-        {securityNotice && <p className="note">{securityNotice}</p>}
+        {onPullFromWorker && (
+                  <div className="actions" style={{ marginTop: 8 }}>
+                    <button
+                      type="button"
+                      className="btn btn-accent btn-sm"
+                      onClick={onPullFromWorker}
+                    >
+                      ☁️ Traer datos desde la nube
+                    </button>
+                  </div>
+                )}
+                {securityNotice && <p className="note">{securityNotice}</p>}
       </div>
 
     </div>

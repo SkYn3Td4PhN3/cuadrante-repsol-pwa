@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.3.10 - src/App.tsx
+// Cuadrante Repsol PWA - Version: v0.3.11 - src/App.tsx
 import React, { useEffect, useState } from "react";
 import {
   RepsolAlertRule,
@@ -10,7 +10,7 @@ import { ShiftsTab } from "./components/ShiftsTab";
 import { CalendarTab } from "./components/CalendarTab";
 import { AlertsTab } from "./components/AlertsTab";
 import { SettingsTab } from "./components/SettingsTab";
-import { syncRosterToWorker } from "./services/workerClient";
+import { pullRosterFromWorker, syncRosterToWorker } from "./services/workerClient";
 import {
   isSessionUnlocked,
   readSecurityConfig,
@@ -33,7 +33,7 @@ import {
   MADRID_TZ
 } from "./utils/rosterHelpers";
 
-export const REPSOL_APP_VERSION = "v0.3.10";
+export const REPSOL_APP_VERSION = "v0.3.11";
 
 const STORAGE_KEYS = {
   SHIFTS: "repsol_pwa_shifts_v1",
@@ -282,6 +282,47 @@ export default function App() {
     return false;
   };
 
+  const handlePullFromWorker = async (silent = false) => {
+    const res = await pullRosterFromWorker(
+      settings.workerUrl || "",
+      settings.syncSecret || "",
+      settings.chatId1 || ""
+    );
+    if (!res.ok) {
+      if (!silent) {
+        setBannerNote(res.error || "No se pudieron descargar los datos del Worker.");
+      }
+      return;
+    }
+    let applied = 0;
+    if (res.shifts && res.shifts.length > 0) {
+      setUndoStack(prev => [...prev.slice(-19), { shifts, changedIds: [] }]);
+      setShifts(res.shifts);
+      applied += 1;
+    }
+    if (res.rules && res.rules.length > 0) {
+      setRules(res.rules);
+      applied += 1;
+    }
+    if (res.settings) {
+      setSettings(prev => ({
+        ...prev,
+        ...res.settings,
+        colors: { ...prev.colors, ...(res.settings?.colors || {}) },
+        visibility: { ...prev.visibility, ...(res.settings?.visibility || {}) }
+      }));
+      applied += 1;
+    }
+    if (applied > 0) {
+      setBannerNote(
+        `Descargados desde la nube: ${res.shifts?.length || 0} turnos y ajustes actualizados.`
+      );
+    } else if (!silent) {
+      setBannerNote("El Worker respondió, pero no devolvió turnos nuevos.");
+    }
+  };
+
+  const _unusedSync = async () => {
   if (securityCfg.enabled && !unlocked) {
     return (
       <LockScreen
@@ -382,7 +423,7 @@ export default function App() {
       )}
 
       {activeTab === "alerts" && (
-        <AlertsTab
+        <AlertsTab onPullFromWorker={() => handlePullFromWorker(false)}
           shifts={shifts}
           rules={rules}
           settings={settings}
@@ -391,7 +432,7 @@ export default function App() {
       )}
 
       {activeTab === "settings" && (
-        <SettingsTab
+        <SettingsTab onPullFromWorker={() => handlePullFromWorker(false)}
           settings={settings}
           securityCfg={securityCfg}
           onUpdateSecurity={handleUpdateSecurity}

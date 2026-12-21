@@ -1,4 +1,4 @@
-/* Cuadrante Repsol PWA - Version: v0.3.10 - src/index.css */
+/* Cuadrante Repsol PWA - Version: v0.3.11 - src/index.css */
 :root {
   --bg: #eef2f6;
   --surface: #ffffff;
@@ -623,4 +623,39 @@ code {
   opacity: 0.65;
   background: #fef2f2;
   border-radius: 8px;
+}
+
+.roster-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.roster-nav-group,
+.roster-actions-group {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 720px) {
+  .roster-toolbar {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .roster-nav-group,
+  .roster-actions-group {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .roster-actions-group .btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 6px 8px;
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
 }

@@ -113,3 +113,62 @@ export async function syncRosterToWorker(
     };
   }
 }
+
+
+export interface PulledRosterPayload {
+  ok: boolean;
+  shifts?: RepsolShift[];
+  rules?: RepsolAlertRule[];
+  settings?: Partial<RepsolSettings>;
+  error?: string;
+}
+
+export async function pullRosterFromWorker(
+  workerUrl: string,
+  syncSecret: string,
+  chatId?: string
+): Promise<PulledRosterPayload> {
+  const base = String(workerUrl || "").trim().replace(/\/+$/, "");
+  if (!base) {
+    return { ok: false, error: "Configura primero la URL del Worker en Ajustes." };
+  }
+  const params = new URLSearchParams();
+  if (chatId) params.set("chat_id", chatId.trim());
+  const endpoint = `${base}/api/state${params.toString() ? `?${params.toString()}` : ""}`;
+  try {
+    const res = await fetch(endpoint, {
+      method: "GET",
+      headers: {
+        ...(syncSecret ? { "X-Sync-Secret": syncSecret.trim() } : {})
+      }
+    });
+    if (!res.ok) {
+      return { ok: false, error: `HTTP ${res.status} al descargar desde la nube.` };
+    }
+    const data = (await res.json()) as {
+      ok?: boolean;
+      shifts?: RepsolShift[];
+      rules?: RepsolAlertRule[];
+      settings?: Partial<RepsolSettings>;
+      data?: {
+        shifts?: RepsolShift[];
+        rules?: RepsolAlertRule[];
+        settings?: Partial<RepsolSettings>;
+      };
+      error?: string;
+    };
+    const payload = data.data || data;
+    return {
+      ok: data.ok !== false,
+      shifts: Array.isArray(payload.shifts) ? payload.shifts : undefined,
+      rules: Array.isArray(payload.rules) ? payload.rules : undefined,
+      settings: payload.settings && typeof payload.settings === "object" ? payload.settings : undefined,
+      error: data.error
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Error de red al descargar desde la nube."
+    };
+  }
+}
