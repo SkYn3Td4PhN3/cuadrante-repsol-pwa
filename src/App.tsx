@@ -285,7 +285,7 @@ export default function App() {
   const handlePullFromWorker = async (silent = false) => {
     const res = await pullRosterFromWorker(
       settings.workerUrl || "",
-      settings.syncSecret || "",
+      "",
       settings.chatId1 || ""
     );
     if (!res.ok) {
@@ -422,7 +422,7 @@ export default function App() {
       )}
 
       {activeTab === "alerts" && (
-        <AlertsTab onPullFromWorker={() => handlePullFromWorker(false)}
+        <AlertsTab
           shifts={shifts}
           rules={rules}
           settings={settings}
@@ -431,11 +431,12 @@ export default function App() {
       )}
 
       {activeTab === "settings" && (
-        <SettingsTab onPullFromWorker={() => handlePullFromWorker(false)}
+        <SettingsTab
           settings={settings}
           securityCfg={securityCfg}
           onUpdateSecurity={handleUpdateSecurity}
           onSaveSettings={handleUpdateSettings}
+          onPullFromWorker={() => handlePullFromWorker(false)}
           onResetSampleData={handleLoadSampleData}
         />
       )}

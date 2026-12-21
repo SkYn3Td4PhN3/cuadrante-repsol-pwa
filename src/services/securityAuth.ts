@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.3.12 - src/services/securityAuth.ts
+// Cuadrante Repsol PWA - Version: v0.3.13 - src/services/securityAuth.ts
 export interface SecurityLockConfig {
   enabled: boolean;
   passwordSalt?: string;

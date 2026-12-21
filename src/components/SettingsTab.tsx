@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.3.12 - src/components/SettingsTab.tsx
+// Cuadrante Repsol PWA - Version: v0.3.13 - src/components/SettingsTab.tsx
 import React, { useEffect, useState } from "react";
 import {
   RepsolSettings,
@@ -41,7 +41,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   securityCfg,
   onUpdateSecurity,
   onSaveSettings,
-  onResetSampleData
+  onResetSampleData,
+  onPullFromWorker
 }) => {
   const [workerUrl, setWorkerUrl] = useState<string>(settings.workerUrl || "");
   const [apiSecret, setApiSecret] = useState<string>(settings.apiSecret || "");
