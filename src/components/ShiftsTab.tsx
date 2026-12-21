@@ -308,64 +308,116 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
 
     if (!editingShift) return;
 
-    const isStruckStatus = statusInput === "baja" || coverWithAdyna;
+    const targetSwapShift = swapTargetId
+      ? shifts.find(s => s.id === swapTargetId)
+      : undefined;
+
+    // Modo cobertura unilateral: ELENA no puede ir -> ADYNA cubre el turno de ELENA,
+    // y el turno original de ADYNA queda marcado como DESCUBIERTO / TACHADO (sin intercambio recíproco).
+    const isCoverUnilateral = coverWithAdyna && Boolean(targetSwapShift);
+
     const updatedList = shifts.map(item => {
-      if (item.id !== editingShift.id) return item;
-      if (swapTargetId) {
-        const partner = shifts.find(s => s.id === swapTargetId);
-        if (partner) {
-          const partnerOwner = (partner.ownerLabel || "COMPAÑERA").toUpperCase();
+      if (item.id === editingShift.id) {
+        if (isCoverUnilateral && targetSwapShift) {
+          return {
+            ...item,
+            struck: true,
+            status: "baja" as ShiftStatus,
+            notes:
+              notesInput.trim() ||
+              `DESCUBIERTO · Cubre ${targetSwapShift.dayName} ${targetSwapShift.dateEs || formatDateEs(targetSwapShift.date)} de ${targetSwapShift.ownerLabel}`
+          };
+        }
+
+        if (swapTargetId && targetSwapShift) {
+          const partnerOwner = (targetSwapShift.ownerLabel || "COMPAÑERA").toUpperCase();
           return {
             ...item,
             ownerLabel: partnerOwner,
-            status: "cobertura" as const,
+            status: "cobertura" as ShiftStatus,
             notes: notesInput.trim() || `Cambio con ${cleanOwner}`
           };
         }
-      }
-      if (coverWithAdyna) {
-        const origOwner = (item.ownerLabel || "COMPAÑERA").toUpperCase();
-        return {
-          ...item,
-          struck: true,
-          status: (statusInput === "incidencia" ? "incidencia" : "baja") as ShiftStatus,
-          notes:
-            notesInput.trim() ||
-            `Baja/Incidencia ${origOwner} · Cubre ${cleanOwner}`
-        };
-      }
-      return {
-        ...item,
-        date: cleanDate,
-        dateEs: formatDateEs(cleanDate),
-        dayName: getWeekdayNameEs(cleanDate),
-        kind: resolvedKind,
-        shiftUpper: upperShift,
-        startTime: startInput || item.startTime,
-        endTime: endInput || item.endTime,
-        ownerLabel: isStruckStatus ? (item.ownerLabel || cleanOwner) : cleanOwner,
-        status: statusInput,
-        struck: statusInput === "baja",
-        notes: notesInput.trim() || undefined
-      };
-    });
 
-    let finalList = swapTargetId
-      ? updatedList.map(item => {
-          if (item.id !== swapTargetId) return item;
+        if (coverWithAdyna) {
+          const origOwner = (item.ownerLabel || "COMPAÑERA").toUpperCase();
           return {
             ...item,
-            ownerLabel: cleanOwner,
-            status: "cobertura" as const,
+            struck: true,
+            status: (statusInput === "incidencia" ? "incidencia" : "baja") as ShiftStatus,
             notes:
               notesInput.trim() ||
-              `Cambio con ${editingShift.dateEs || formatDateEs(editingShift.date)}`,
-            selected: true
+              `Baja/Incidencia ${origOwner} · Cubre ${cleanOwner}`
           };
-        })
-      : updatedList;
+        }
 
-    if (coverWithAdyna && !swapTargetId) {
+        const isStruckStatus = statusInput === "baja";
+        return {
+          ...item,
+          date: cleanDate,
+          dateEs: formatDateEs(cleanDate),
+          dayName: getWeekdayNameEs(cleanDate),
+          kind: resolvedKind,
+          shiftUpper: upperShift,
+          startTime: startInput || item.startTime,
+          endTime: endInput || item.endTime,
+          ownerLabel: isStruckStatus ? (item.ownerLabel || cleanOwner) : cleanOwner,
+          status: statusInput,
+          struck: statusInput === "baja",
+          notes: notesInput.trim() || undefined
+        };
+      }
+
+      if (targetSwapShift && item.id === targetSwapShift.id) {
+        if (isCoverUnilateral) {
+          const origOwner = (item.ownerLabel || "COMPAÑERA").toUpperCase();
+          return {
+            ...item,
+            struck: true,
+            status: (statusInput === "incidencia" ? "incidencia" : "baja") as ShiftStatus,
+            notes:
+              notesInput.trim() ||
+              `No puede ir ${origOwner} · Cubre ${cleanOwner}`
+          };
+        }
+
+        return {
+          ...item,
+          ownerLabel: cleanOwner,
+          status: "cobertura" as ShiftStatus,
+          notes:
+            notesInput.trim() ||
+            `Cambio con ${editingShift.dateEs || formatDateEs(editingShift.date)}`,
+          selected: true
+        };
+      }
+
+      return item;
+    });
+
+    let finalList = updatedList;
+
+    if (coverWithAdyna && targetSwapShift) {
+      const coverShift: RepsolShift = {
+        id: `repsol-cov-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        date: targetSwapShift.date,
+        dateEs: targetSwapShift.dateEs || formatDateEs(targetSwapShift.date),
+        dayName: targetSwapShift.dayName || getWeekdayNameEs(targetSwapShift.date),
+        kind: targetSwapShift.kind,
+        shiftUpper: (targetSwapShift.shiftUpper || `TURNO ${targetSwapShift.kind.toUpperCase()}`).toUpperCase(),
+        startTime: targetSwapShift.startTime,
+        endTime: targetSwapShift.endTime,
+        ownerLabel: cleanOwner,
+        status: "cobertura" as ShiftStatus,
+        struck: false,
+        notes:
+          notesInput.trim() ||
+          `Cubre a ${targetSwapShift.ownerLabel} (en lugar de ${editingShift.dateEs || formatDateEs(editingShift.date)})`,
+        selected: true,
+        highlighted: false
+      };
+      finalList = [...finalList, coverShift];
+    } else if (coverWithAdyna && !targetSwapShift) {
       const coverShift: RepsolShift = {
         id: `repsol-cov-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         date: cleanDate,
@@ -376,7 +428,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
         startTime: startInput || (resolvedKind === "Mañana" ? "06:30" : "14:30"),
         endTime: endInput || (resolvedKind === "Mañana" ? "14:30" : "22:30"),
         ownerLabel: cleanOwner,
-        status: "cobertura",
+        status: "cobertura" as ShiftStatus,
         struck: false,
         notes:
           notesInput.trim() ||
@@ -387,7 +439,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
       finalList = [...finalList, coverShift];
     }
 
-    onSaveShifts(finalList, true);
+        onSaveShifts(finalList, true);
     closeModal();
   };
 
@@ -914,7 +966,7 @@ export const ShiftsTab: React.FC<ShiftsTabProps> = ({
                   checked={coverWithAdyna}
                   onChange={e => setCoverWithAdyna(e.target.checked)}
                 />
-                Cubrir este turno sin intercambio real (tacha a {editingShift.ownerLabel} y coloca a {ownerInput || "ADYNA"} en su franja)
+                Cobertura sin intercambio real: si eliges un turno abajo, tacha ambos como constancia/descubierto y añade a {ownerInput || "ADYNA"} cubriendo ese turno
               </label>
             )}
 
