@@ -322,7 +322,6 @@ export default function App() {
     }
   };
 
-  const _unusedSync = async () => {
   if (securityCfg.enabled && !unlocked) {
     return (
       <LockScreen
