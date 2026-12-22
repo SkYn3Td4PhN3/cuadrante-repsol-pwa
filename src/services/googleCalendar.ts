@@ -57,6 +57,7 @@ function waitForGoogleIdentityServices(timeoutMs = 3500): Promise<NonNullable<No
   });
 }
 
+export async function requestGoogleCalendarToken(clientId: string): Promise<string> {
   const trimmedId = String(clientId || "").trim();
   if (!trimmedId) {
     throw new Error("Introduce un Google OAuth Client ID en Ajustes.");
