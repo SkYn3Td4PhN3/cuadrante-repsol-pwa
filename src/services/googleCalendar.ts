@@ -24,18 +24,45 @@ declare global {
   }
 }
 
-export function requestGoogleCalendarToken(clientId: string): Promise<string> {
+
+function waitForGoogleIdentityServices(timeoutMs = 3500): Promise<NonNullable<NonNullable<NonNullable<Window["google"]>["accounts"]>["oauth2"]>> {
   return new Promise((resolve, reject) => {
-    const trimmedId = String(clientId || "").trim();
-    if (!trimmedId) {
-      reject(new Error("Introduce un Google OAuth Client ID en Ajustes."));
+    const existing = window.google?.accounts?.oauth2;
+    if (existing) {
+      resolve(existing);
       return;
     }
-    const oauth2 = window.google?.accounts?.oauth2;
-    if (!oauth2) {
-      reject(new Error("No se cargó Google Identity Services."));
-      return;
+    if (!document.querySelector('script[src*="accounts.google.com/gsi/client"]')) {
+      const s = document.createElement("script");
+      s.src = "https://accounts.google.com/gsi/client";
+      s.async = true;
+      s.defer = true;
+      document.head.appendChild(s);
     }
+    const start = Date.now();
+    const timer = window.setInterval(() => {
+      const oauth2 = window.google?.accounts?.oauth2;
+      if (oauth2) {
+        window.clearInterval(timer);
+        resolve(oauth2);
+      } else if (Date.now() - start >= timeoutMs) {
+        window.clearInterval(timer);
+        reject(
+          new Error(
+            "No se cargó Google Identity Services. Comprueba bloqueadores de anuncios/scripts o usa Descargar .ics."
+          )
+        );
+      }
+    }, 150);
+  });
+}
+
+  const trimmedId = String(clientId || "").trim();
+  if (!trimmedId) {
+    throw new Error("Introduce un Google OAuth Client ID en Ajustes.");
+  }
+  const oauth2 = await waitForGoogleIdentityServices();
+  return new Promise((resolve, reject) => {
 
     const tokenClient = oauth2.initTokenClient({
       client_id: trimmedId,

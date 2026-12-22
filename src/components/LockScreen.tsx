@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.3.16 - src/components/LockScreen.tsx
+// Cuadrante Repsol PWA - Version: v0.3.17 - src/components/LockScreen.tsx
 import React, { useState } from "react";
 import { SecurityLockConfig } from "../services/securityAuth";
 

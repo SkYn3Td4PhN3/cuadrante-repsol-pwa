@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.3.16 - src/App.tsx
+// Cuadrante Repsol PWA - Version: v0.3.17 - src/App.tsx
 import React, { useEffect, useRef, useState } from "react";
 import {
   RepsolAlertRule,
@@ -35,7 +35,7 @@ import {
   MADRID_TZ
 } from "./utils/rosterHelpers";
 
-export const REPSOL_APP_VERSION = "v0.3.16";
+export const REPSOL_APP_VERSION = "v0.3.17";
 
 const STORAGE_KEYS = {
   SHIFTS: "repsol_pwa_shifts_v1",
@@ -348,7 +348,12 @@ export default function App() {
     );
     if (!res.ok) {
       if (!silent) {
-        setBannerNote(res.error || "No se pudieron descargar los datos del Worker.");
+        const isFetchErr = /failed to fetch/i.test(res.error || "");
+        setBannerNote(
+          isFetchErr
+            ? "Sin conexión con el Worker (CORS o red). Puedes usar el Backup cifrado en Ajustes."
+            : res.error || "No se pudieron descargar los datos del Worker."
+        );
       }
       return;
     }
