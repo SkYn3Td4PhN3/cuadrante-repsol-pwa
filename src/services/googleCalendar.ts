@@ -166,10 +166,26 @@ async function collectExistingSignatures(
   return sigs;
 }
 
+
+function resolveEventColorId(shift: RepsolShift, profileLabel: string): string {
+  const owner = String(shift.ownerLabel || "").trim().toUpperCase();
+  const target = String(profileLabel || "ADYNA").trim().toUpperCase();
+  const kind = String(shift.kind || "").toLowerCase();
+  if (owner === target) {
+    // Destacar turnos de ADYNA (10 = Basil / verde intenso, 6 = Tangerine / naranja si partido)
+    if (kind.includes("partido")) return "6";
+    return "10";
+  }
+  if (kind.includes("tarde")) return "9"; // Blueberry
+  if (kind.includes("partido")) return "5"; // Banana
+  return "3"; // Grape para resto de equipo
+}
+
 export async function pushShiftsAdditiveToGoogle(
   accessToken: string,
   calendarId: string,
-  shifts: RepsolShift[]
+  shifts: RepsolShift[],
+  profileLabel: string = "ADYNA"
 ): Promise<{ added: number; skipped: number }> {
   const existing = await collectExistingSignatures(accessToken, calendarId);
   let added = 0;
@@ -206,6 +222,7 @@ export async function pushShiftsAdditiveToGoogle(
         body: JSON.stringify({
           summary,
           description: descriptionParts.join(" | "),
+          colorId: resolveEventColorId(s, profileLabel),
           start: { dateTime: startIso, timeZone: MADRID_TZ },
           end: { dateTime: endIso, timeZone: MADRID_TZ }
         })
