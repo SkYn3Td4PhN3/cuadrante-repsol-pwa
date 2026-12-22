@@ -1,4 +1,4 @@
-// Cuadrante Repsol PWA - Version: v0.3.19 - src/components/CalendarTab.tsx
+// Cuadrante Repsol PWA - Version: v0.3.20 - src/components/CalendarTab.tsx
 import React, { useEffect, useMemo, useState } from "react";
 import { RepsolSettings, RepsolShift } from "../types/roster";
 import {
@@ -33,11 +33,43 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
   const [googleCalendars, setGoogleCalendars] = useState<GoogleCalEntry[]>([]);
   const [statusMsg, setStatusMsg] = useState<string>("");
   const [syncMode, setSyncMode] = useState<"single" | "five">("five");
+  const [calMap, setCalMap] = useState<{
+    adyna: string;
+    morning: string;
+    afternoon: string;
+    split: string;
+    team: string;
+  }>({
+    adyna: "",
+    morning: "",
+    afternoon: "",
+    split: "",
+    team: ""
+  });
+
   const [busy, setBusy] = useState<boolean>(false);
 
   useEffect(() => {
     setSelectedCalId(settings.googleCalendarId || "");
   }, [settings.googleCalendarId]);
+  useEffect(() => {
+    if (googleCalendars.length === 0) return;
+    const findByNames = (names: string[]) => {
+      for (const n of names) {
+        const hit = googleCalendars.find(c => c.summary.trim().toLowerCase() === n.toLowerCase());
+        if (hit) return hit.id;
+      }
+      return "";
+    };
+    setCalMap(prev => ({
+      adyna: prev.adyna || findByNames(["Turno Adyna", "Repsol · ADYNA"]),
+      morning: prev.morning || findByNames(["Turno Mañana", "Repsol · Turno Mañana"]),
+      afternoon: prev.afternoon || findByNames(["Turno Tarde", "Repsol · Turno Tarde"]),
+      split: prev.split || findByNames(["Turno Partido", "Repsol · Turno Partido"]),
+      team: prev.team || findByNames(["turnos sin adyna", "Repsol · Equipo / Cambios"])
+    }));
+  }, [googleCalendars]);
+
 
   const activeShifts = useMemo(
     () => shifts.filter(s => s.selected !== false),
@@ -160,30 +192,30 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
         s => !s.struck && s.status !== "baja"
       );
 
-      const buckets: { key: string; title: string; items: RepsolShift[] }[] = [
+      const buckets: { key: keyof typeof calMap; title: string; items: RepsolShift[] }[] = [
         {
           key: "adyna",
-          title: `Repsol · ${profile}`,
+          title: "Turno Adyna",
           items: baseList.filter(s => String(s.ownerLabel || "").trim().toUpperCase() === profile)
         },
         {
           key: "morning",
-          title: "Repsol · Turno Mañana",
+          title: "Turno Mañana",
           items: baseList.filter(s => String(s.kind || "").toLowerCase().includes("mañana"))
         },
         {
           key: "afternoon",
-          title: "Repsol · Turno Tarde",
+          title: "Turno Tarde",
           items: baseList.filter(s => String(s.kind || "").toLowerCase().includes("tarde"))
         },
         {
           key: "split",
-          title: "Repsol · Turno Partido",
+          title: "Turno Partido",
           items: baseList.filter(s => String(s.kind || "").toLowerCase().includes("partido"))
         },
         {
           key: "team",
-          title: "Repsol · Equipo / Cambios",
+          title: "turnos sin adyna",
           items: baseList.filter(s => String(s.ownerLabel || "").trim().toUpperCase() !== profile)
         }
       ];
@@ -191,9 +223,13 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
       let totalAdded = 0;
       let totalSkipped = 0;
       for (const b of buckets) {
-        let cal = existingList.find(
-          c => c.summary.trim().toLowerCase() === b.title.toLowerCase()
-        );
+        const mappedId = calMap[b.key];
+        let cal = mappedId ? existingList.find(c => c.id === mappedId) : undefined;
+        if (!cal) {
+          cal = existingList.find(
+            c => c.summary.trim().toLowerCase() === b.title.toLowerCase()
+          );
+        }
         if (!cal) {
           cal = await createGoogleCalendar(token, b.title);
           existingList.push(cal);
@@ -210,6 +246,67 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
       setStatusMsg(
         err instanceof Error ? err.message : "Error al sincronizar los 5 calendarios."
       );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+
+  const handleSyncSingleBucket = async (key: keyof typeof calMap, label: string) => {
+    setBusy(true);
+    setStatusMsg(`Sincronizando "${label}"...`);
+    try {
+      let token = googleToken;
+      if (!token) {
+        token = await requestGoogleCalendarToken(settings.googleClientId || "");
+        setGoogleToken(token);
+      }
+      const existingList =
+        googleCalendars.length > 0
+          ? googleCalendars
+          : await listWritableGoogleCalendars(token);
+      setGoogleCalendars(existingList);
+
+      const profile = (settings.profileLabel || "ADYNA").trim().toUpperCase();
+      const baseList = (activeShifts.length > 0 ? activeShifts : shifts).filter(
+        s => !s.struck && s.status !== "baja"
+      );
+
+      let items: RepsolShift[] = [];
+      let fallbackTitle = label;
+      if (key === "adyna") {
+        items = baseList.filter(s => String(s.ownerLabel || "").trim().toUpperCase() === profile);
+        fallbackTitle = "Turno Adyna";
+      } else if (key === "morning") {
+        items = baseList.filter(s => String(s.kind || "").toLowerCase().includes("mañana"));
+        fallbackTitle = "Turno Mañana";
+      } else if (key === "afternoon") {
+        items = baseList.filter(s => String(s.kind || "").toLowerCase().includes("tarde"));
+        fallbackTitle = "Turno Tarde";
+      } else if (key === "split") {
+        items = baseList.filter(s => String(s.kind || "").toLowerCase().includes("partido"));
+        fallbackTitle = "Turno Partido";
+      } else {
+        items = baseList.filter(s => String(s.ownerLabel || "").trim().toUpperCase() !== profile);
+        fallbackTitle = "turnos sin adyna";
+      }
+
+      const mappedId = calMap[key] || selectedCalId;
+      let cal = mappedId ? existingList.find(c => c.id === mappedId) : undefined;
+      if (!cal) {
+        cal = existingList.find(c => c.summary.trim().toLowerCase() === fallbackTitle.toLowerCase());
+      }
+      if (!cal) {
+        cal = await createGoogleCalendar(token, fallbackTitle);
+        existingList.push(cal);
+      }
+      const res = await pushShiftsAdditiveToGoogle(token, cal.id, items, profile);
+      setGoogleCalendars(existingList);
+      setStatusMsg(
+        `"${cal.summary}" sincronizado (${res.added} añadidos, ${res.skipped} omitidos por duplicado).`
+      );
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : "Error al sincronizar el calendario.");
     } finally {
       setBusy(false);
     }
@@ -306,6 +403,53 @@ export const CalendarTab: React.FC<CalendarTabProps> = ({
           />
         </div>
       </div>
+
+      {syncMode === "five" && googleCalendars.length > 0 && (
+        <div className="card" style={{ padding: 12, marginBottom: 12 }}>
+          <h3 style={{ marginTop: 0, fontSize: "0.95rem" }}>
+            Asignación de tus 5 calendarios (uno a uno o todos juntos)
+          </h3>
+          <div className="grid-form">
+            {(
+              [
+                ["adyna", "Turno Adyna (destacado)"],
+                ["morning", "Turno Mañana"],
+                ["afternoon", "Turno Tarde"],
+                ["split", "Turno Partido"],
+                ["team", "Turnos sin Adyna / Equipo"]
+              ] as const
+            ).map(([key, label]) => (
+              <div className="field" key={key}>
+                <label>{label}</label>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <select
+                    value={calMap[key]}
+                    onChange={e =>
+                      setCalMap(prev => ({ ...prev, [key]: e.target.value }))
+                    }
+                    style={{ flex: 1 }}
+                  >
+                    <option value="">-- Automático por nombre --</option>
+                    {googleCalendars.map(cal => (
+                      <option key={cal.id} value={cal.id}>
+                        {cal.summary}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={busy}
+                    onClick={() => handleSyncSingleBucket(key, label)}
+                  >
+                    Sincronizar este
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="layer-pills" style={{ marginBottom: 10 }}>
         <button
